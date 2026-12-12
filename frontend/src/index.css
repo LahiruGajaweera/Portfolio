@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0B1220;
+  --color-surface: #0F1A2E;
+  --color-card: #111C30;
+  --color-border: #1E2D45;
+  --color-text: #E2E8F0;
+  --color-muted: #94A3B8;
+  --color-accent: #22D3EE;
+  --color-green: #4ADE80;
+  --color-yellow: #FACC15;
+  --color-red: #F87171;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+  }
+}
