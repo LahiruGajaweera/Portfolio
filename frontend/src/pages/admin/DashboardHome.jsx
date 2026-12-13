@@ -5,10 +5,13 @@ import {
   getProjects,
   getSkills,
   getCertifications,
-  getAchievements
+  getAchievements,
+  getTimeline,
+  getMessages
 } from '../../api';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import StatusBanner from '../../components/admin/StatusBanner';
+import { API_URL, formatDate, resolveMediaUrl } from '../../utils/site';
+import { getTimelineCategoryMeta } from '../../utils/timeline';
 
 export default function DashboardHome() {
   const navigate = useNavigate();
@@ -17,20 +20,27 @@ export default function DashboardHome() {
     projects: 0,
     skills: 0,
     certifications: 0,
-    achievements: 0
+    achievements: 0,
+    timeline: 0,
+    unreadMessages: 0
   });
   const [recentProjects, setRecentProjects] = useState([]);
+  const [recentTimeline, setRecentTimeline] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [switchingTheme, setSwitchingTheme] = useState(false);
+  const [status, setStatus] = useState({ type: '', text: '' });
 
   const loadData = async () => {
     try {
-      const [settingsData, projectsData, skillsData, certsData, achievementsData] =
+      const [settingsData, projectsData, skillsData, certsData, achievementsData, timelineData, messagesData] =
         await Promise.all([
           getSettings(),
           getProjects(),
           getSkills(),
           getCertifications(),
-          getAchievements()
+          getAchievements(),
+          getTimeline().catch(() => []),
+          getMessages().catch(() => [])
         ]);
 
       setSettings(settingsData);
@@ -38,9 +48,14 @@ export default function DashboardHome() {
         projects: Array.isArray(projectsData) ? projectsData.length : 0,
         skills: Array.isArray(skillsData) ? skillsData.length : 0,
         certifications: Array.isArray(certsData) ? certsData.length : 0,
-        achievements: Array.isArray(achievementsData) ? achievementsData.length : 0
+        achievements: Array.isArray(achievementsData) ? achievementsData.length : 0,
+        timeline: Array.isArray(timelineData) ? timelineData.length : 0,
+        unreadMessages: Array.isArray(messagesData)
+          ? messagesData.filter((m) => !Boolean(m.is_read)).length
+          : 0
       });
       setRecentProjects(Array.isArray(projectsData) ? projectsData.slice(0, 3) : []);
+      setRecentTimeline(Array.isArray(timelineData) ? timelineData.slice(0, 4) : []);
     } catch (err) {
       console.error(err);
     }
@@ -55,6 +70,7 @@ export default function DashboardHome() {
     if (!file) return;
 
     setUploading(true);
+    setStatus({ type: '', text: '' });
     const formData = new FormData();
     formData.append('avatar', file);
 
@@ -66,13 +82,58 @@ export default function DashboardHome() {
       });
       if (res.ok) {
         await loadData();
+        setStatus({ type: 'success', text: 'Profile avatar updated!' });
       } else {
-        alert('Failed to upload image.');
+        setStatus({ type: 'error', text: 'Failed to upload image.' });
       }
     } catch (err) {
       console.error(err);
+      setStatus({ type: 'error', text: 'Network error while uploading image.' });
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!window.confirm('Remove your profile avatar?')) return;
+    setStatus({ type: '', text: '' });
+    try {
+      const res = await fetch(`${API_URL}/api/settings/avatar`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (res.ok) {
+        await loadData();
+        setStatus({ type: 'success', text: 'Profile avatar removed.' });
+      } else {
+        setStatus({ type: 'error', text: 'Failed to remove avatar.' });
+      }
+    } catch {
+      setStatus({ type: 'error', text: 'Network error while removing avatar.' });
+    }
+  };
+
+  const handleThemeSwitch = async (nextTheme) => {
+    if (settings?.active_theme === nextTheme || switchingTheme) return;
+    setSwitchingTheme(true);
+    setStatus({ type: '', text: '' });
+    try {
+      const res = await fetch(`${API_URL}/api/settings/theme`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ active_theme: nextTheme })
+      });
+      if (res.ok) {
+        setSettings((prev) => ({ ...prev, active_theme: nextTheme }));
+        setStatus({ type: 'success', text: `Public theme switched to ${nextTheme.toUpperCase()}.` });
+      } else {
+        setStatus({ type: 'error', text: 'Failed to switch theme.' });
+      }
+    } catch {
+      setStatus({ type: 'error', text: 'Network error while switching theme.' });
+    } finally {
+      setSwitchingTheme(false);
     }
   };
 
@@ -108,7 +169,7 @@ export default function DashboardHome() {
       color: 'text-green',
       bar: 'bg-green',
       border: 'hover:border-green/60',
-      route: null,
+      route: '/admin/skills',
       hint: 'Tech stack tags'
     },
     {
@@ -152,10 +213,42 @@ export default function DashboardHome() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs bg-card border border-border text-muted whitespace-nowrap">
-            <span className="w-2 h-2 rounded-full bg-green animate-pulse shrink-0" />
-            Theme: <strong className="text-accent uppercase">{settings.active_theme}</strong>
-          </span>
+          <button
+            onClick={() => navigate('/admin/messages')}
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs border transition-colors whitespace-nowrap ${
+              stats.unreadMessages > 0
+                ? 'bg-yellow/10 border-yellow/50 text-yellow font-bold hover:bg-yellow/20'
+                : 'bg-card border-border text-muted hover:border-accent hover:text-text'
+            }`}
+          >
+            Inbox: {stats.unreadMessages} unread
+          </button>
+          <div className="inline-flex items-center rounded-full bg-card border border-border p-0.5 text-[11px]">
+            <button
+              type="button"
+              disabled={switchingTheme}
+              onClick={() => handleThemeSwitch('terminal')}
+              className={`px-2.5 py-1 rounded-full font-bold transition-colors ${
+                settings.active_theme === 'terminal'
+                  ? 'bg-accent text-bg'
+                  : 'text-muted hover:text-text'
+              }`}
+            >
+              Terminal
+            </button>
+            <button
+              type="button"
+              disabled={switchingTheme}
+              onClick={() => handleThemeSwitch('brutalist')}
+              className={`px-2.5 py-1 rounded-full font-bold transition-colors ${
+                settings.active_theme === 'brutalist'
+                  ? 'bg-yellow text-bg'
+                  : 'text-muted hover:text-text'
+              }`}
+            >
+              Brutalist
+            </button>
+          </div>
           <button
             onClick={() => navigate('/')}
             className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-surface border border-border text-text hover:border-accent hover:text-accent transition-colors whitespace-nowrap"
@@ -164,6 +257,8 @@ export default function DashboardHome() {
           </button>
         </div>
       </div>
+
+      <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
 
       {/* Hero Profile Card */}
       <div className="bg-card border border-border rounded-2xl shadow-xl overflow-hidden">
@@ -272,6 +367,15 @@ export default function DashboardHome() {
                   disabled={uploading}
                 />
               </label>
+              {settings.avatar_url && (
+                <button
+                  type="button"
+                  onClick={handleRemoveAvatar}
+                  className="px-4 py-2 rounded-lg text-xs font-bold bg-surface border border-border text-red hover:border-red transition-colors whitespace-nowrap"
+                >
+                  Remove Avatar
+                </button>
+              )}
               <button
                 onClick={() => navigate('/admin/settings')}
                 className="px-4 py-2 rounded-lg text-xs font-bold bg-accent text-bg hover:opacity-90 transition-opacity whitespace-nowrap"
@@ -421,7 +525,14 @@ export default function DashboardHome() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-border">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 pt-4 border-t border-border">
+            <button
+              onClick={() => navigate('/admin/timeline')}
+              className="p-2.5 rounded-lg bg-surface border border-border text-xs text-left hover:border-accent/50 transition-colors"
+            >
+              <span className="text-accent font-bold block">+ Timeline</span>
+              <span className="text-muted text-[11px]">{stats.timeline} posts</span>
+            </button>
             <button
               onClick={() => navigate('/admin/certifications')}
               className="p-2.5 rounded-lg bg-surface border border-border text-xs text-left hover:border-accent/50 transition-colors"
@@ -438,6 +549,88 @@ export default function DashboardHome() {
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Recent Timeline Feed */}
+      <div className="bg-card border border-border rounded-xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-border">
+          <div>
+            <h3 className="text-base font-bold text-text">Recent Timeline Activity</h3>
+            <p className="text-[11px] text-muted mt-0.5">
+              Latest updates published to your public developer timeline ({stats.timeline} total)
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => navigate('/admin/timeline')}
+              className="text-xs text-accent hover:underline"
+            >
+              Manage all →
+            </button>
+          </div>
+        </div>
+
+        {recentTimeline.length === 0 ? (
+          <div className="py-8 text-center space-y-3">
+            <p className="text-xs text-muted">
+              No timeline posts yet. Share what you learned, built, or achieved!
+            </p>
+            <button
+              onClick={() => navigate('/admin/timeline')}
+              className="px-4 py-2 rounded-lg bg-accent text-bg text-xs font-bold hover:opacity-90"
+            >
+              + Add First Timeline Post
+            </button>
+          </div>
+        ) : (
+          <div className="relative space-y-4 sm:pl-6 sm:border-l sm:border-border">
+            {recentTimeline.map((post) => {
+              const meta = getTimelineCategoryMeta(post.category);
+              const imageUrl = resolveMediaUrl(post.image_url);
+              return (
+                <div
+                  key={post.id}
+                  onClick={() => navigate('/admin/timeline')}
+                  className="relative bg-surface border border-border rounded-lg p-4 hover:border-accent/50 transition-colors cursor-pointer flex flex-col sm:flex-row gap-4 items-start"
+                >
+                  <span className="hidden sm:block absolute -left-[29px] top-5 w-2.5 h-2.5 rounded-full bg-accent border-2 border-card" />
+
+                  {imageUrl && (
+                    <img
+                      src={imageUrl}
+                      alt={post.title}
+                      className="w-full sm:w-24 h-28 sm:h-16 object-cover rounded border border-border shrink-0"
+                    />
+                  )}
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${meta.terminalClass}`}>
+                        {meta.terminalTag}
+                      </span>
+                      <span className="text-[11px] text-accent">
+                        {formatDate(post.event_date)}
+                      </span>
+                    </div>
+                    <h4 className="text-sm font-bold text-text truncate">{post.title}</h4>
+                    <p className="text-xs text-muted mt-1 line-clamp-2 leading-relaxed">
+                      {post.content}
+                    </p>
+                    {Array.isArray(post.tags) && post.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {post.tags.map((tag) => (
+                          <span key={tag} className="text-[11px] text-accent">
+                            [{tag}]
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

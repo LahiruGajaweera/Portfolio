@@ -30,7 +30,10 @@ export default function ManageMessages() {
       credentials: 'include',
       body: JSON.stringify({ is_read: !Boolean(msg.is_read) })
     });
-    if (res.ok) loadMessages();
+    if (res.ok) {
+      await loadMessages();
+      window.dispatchEvent(new Event('messages-updated'));
+    }
   };
 
   const handleDelete = async (id) => {
@@ -39,7 +42,10 @@ export default function ManageMessages() {
       method: 'DELETE',
       credentials: 'include'
     });
-    if (res.ok) loadMessages();
+    if (res.ok) {
+      await loadMessages();
+      window.dispatchEvent(new Event('messages-updated'));
+    }
   };
 
   const unreadCount = messages.filter((m) => !Boolean(m.is_read)).length;

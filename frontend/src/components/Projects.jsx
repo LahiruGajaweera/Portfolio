@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import { hasValidUrl, resolveMediaUrl } from '../utils/site';
 
 export default function Projects({ projects }) {
   if (!projects || projects.length === 0) return null;
@@ -23,45 +22,70 @@ export default function Projects({ projects }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {displayedProjects.map((project) => (
-            <div key={project.id} className="bg-surface border border-border rounded-lg overflow-hidden hover:-translate-y-1 hover:border-accent/50 transition-all min-w-0 flex flex-col">
-              <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-[#0F1A2E]/80">
-                <div className="w-2.5 h-2.5 rounded-full bg-red shrink-0" />
-                <div className="w-2.5 h-2.5 rounded-full bg-yellow shrink-0" />
-                <div className="w-2.5 h-2.5 rounded-full bg-green shrink-0" />
-                <div className="text-[11px] text-muted ml-2 truncate">{project.slug} — zsh</div>
+          {displayedProjects.map((project) => {
+            const imageUrl = resolveMediaUrl(project.image_url);
+            const hasDemo = hasValidUrl(project.demo_url);
+            const hasSource = hasValidUrl(project.source_url);
+
+            return (
+              <div key={project.id} className="bg-surface border border-border rounded-lg overflow-hidden hover:-translate-y-1 hover:border-accent/50 transition-all min-w-0 flex flex-col">
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-[#0F1A2E]/80">
+                  <div className="w-2.5 h-2.5 rounded-full bg-red shrink-0" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-yellow shrink-0" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-green shrink-0" />
+                  <div className="text-[11px] text-muted ml-2 truncate">{project.slug} — zsh</div>
+                </div>
+
+                {imageUrl && (
+                  <Link to={`/projects/${project.slug}`} className="block overflow-hidden border-b border-border">
+                    <img
+                      src={imageUrl}
+                      alt={project.title}
+                      className="h-40 w-full object-cover hover:scale-105 transition-transform duration-300"
+                    />
+                  </Link>
+                )}
+
+                <div className="p-5 flex-1 flex flex-col">
+                  <div className="text-[11px] text-muted mb-2 truncate">
+                    <span className="text-green">~/projects/</span>{project.slug}
+                  </div>
+                  <h3 className="text-lg font-bold mb-2">
+                    <Link to={`/projects/${project.slug}`} className="hover:text-accent transition-colors">
+                      {project.title}
+                    </Link>
+                  </h3>
+                  <p className="text-[13px] text-muted mb-4 line-clamp-3 flex-1">{project.description}</p>
+                  
+                  <div className="flex flex-wrap gap-2 mb-5">
+                    {project.tags.map(tag => (
+                      <span key={tag} className="text-[12px] text-accent">
+                        <span className="text-muted">[</span>{tag}<span className="text-muted">]</span>
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-[12px]">
+                    <div className="flex flex-wrap gap-4">
+                      {hasDemo && (
+                        <a href={project.demo_url} target="_blank" rel="noreferrer" className="text-muted hover:text-accent transition-colors">
+                          <span className="text-accent">↗</span> live demo
+                        </a>
+                      )}
+                      {hasSource && (
+                        <a href={project.source_url} target="_blank" rel="noreferrer" className="text-muted hover:text-accent transition-colors">
+                          <span className="text-accent">↗</span> source code
+                        </a>
+                      )}
+                    </div>
+                    <Link to={`/projects/${project.slug}`} className="text-accent hover:underline font-semibold">
+                      details →
+                    </Link>
+                  </div>
+                </div>
               </div>
-
-              {project.image_url && (
-                <img
-                  src={`${API_URL}${project.image_url}`}
-                  alt={project.title}
-                  className="h-40 w-full object-cover border-b border-border"
-                />
-              )}
-
-              <div className="p-5 flex-1 flex flex-col">
-                <div className="text-[11px] text-muted mb-2 truncate">
-                  <span className="text-green">~/projects/</span>{project.slug}
-                </div>
-                <h3 className="text-lg font-bold mb-2">{project.title}</h3>
-                <p className="text-[13px] text-muted mb-4 line-clamp-3 flex-1">{project.description}</p>
-                
-                <div className="flex flex-wrap gap-2 mb-5">
-                  {project.tags.map(tag => (
-                    <span key={tag} className="text-[12px] text-accent">
-                      <span className="text-muted">[</span>{tag}<span className="text-muted">]</span>
-                    </span>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap gap-4 text-[12px]">
-                  <a href={project.demo_url} className="text-muted hover:text-accent transition-colors"><span className="text-accent">↗</span> live demo</a>
-                  <a href={project.source_url} className="text-muted hover:text-accent transition-colors"><span className="text-accent">↗</span> source code</a>
-                </div>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="mt-8 flex justify-end">

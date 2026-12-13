@@ -91,6 +91,20 @@ CREATE TABLE messages (
   INDEX idx_messages_read (is_read, created_at)
 ) ENGINE=InnoDB;
 
+CREATE TABLE timeline_posts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  content TEXT NOT NULL,
+  category ENUM('skill','certification','achievement','project','milestone') NOT NULL DEFAULT 'milestone',
+  event_date DATE NOT NULL,
+  tags JSON NOT NULL,
+  image_url VARCHAR(500) NULL,
+  link_url VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_timeline_date (event_date, id)
+) ENGINE=InnoDB;
+
 -- SEED DATA
 INSERT INTO settings (
   id, active_theme, site_title, owner_name, role_title, 

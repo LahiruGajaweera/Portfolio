@@ -1,16 +1,54 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, Outlet, NavLink } from 'react-router-dom';
-import { checkAuth, logout } from '../../api';
+import { checkAuth, getMessages, logout } from '../../api';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const refreshUnread = () => {
+    getMessages()
+      .then((msgs) => {
+        if (Array.isArray(msgs)) {
+          setUnreadCount(msgs.filter((m) => !Boolean(m.is_read)).length);
+        }
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
-    checkAuth().then(isLoggedIn => {
-      if (!isLoggedIn) navigate('/login');
-    });
+    let active = true;
+    checkAuth()
+      .then((isLoggedIn) => {
+        if (!active) return;
+        if (!isLoggedIn) {
+          navigate('/login', { replace: true });
+        } else {
+          setAuthChecked(true);
+          refreshUnread();
+        }
+      })
+      .catch(() => {
+        if (active) navigate('/login', { replace: true });
+      });
+
+    const handleUpdated = () => refreshUnread();
+    window.addEventListener('messages-updated', handleUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener('messages-updated', handleUpdated);
+    };
   }, [navigate]);
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-bg text-accent font-mono flex items-center justify-center text-sm">
+        Checking session...
+      </div>
+    );
+  }
 
   const handleLogout = async () => {
     await logout();
@@ -27,6 +65,9 @@ export default function AdminLayout() {
       <NavLink to="/admin" end className={navLinkClass} onClick={onNavigate}>
         Overview
       </NavLink>
+      <NavLink to="/admin/timeline" className={navLinkClass} onClick={onNavigate}>
+        Timeline
+      </NavLink>
       <NavLink to="/admin/projects" className={navLinkClass} onClick={onNavigate}>
         Manage Projects
       </NavLink>
@@ -40,7 +81,14 @@ export default function AdminLayout() {
         Achievements
       </NavLink>
       <NavLink to="/admin/messages" className={navLinkClass} onClick={onNavigate}>
-        Messages
+        <span className="flex items-center justify-between gap-2">
+          <span>Messages</span>
+          {unreadCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-yellow text-bg">
+              {unreadCount}
+            </span>
+          )}
+        </span>
       </NavLink>
       <NavLink to="/admin/settings" className={navLinkClass} onClick={onNavigate}>
         Site Settings

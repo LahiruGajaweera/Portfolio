@@ -1,30 +1,39 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getProjects, getSettings } from '../api';
 import Footer from '../components/Footer';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import BrutalistFooter from '../components/brutalist/BrutalistFooter';
+import { applySiteMeta, formatDate, hasValidUrl, resolveMediaUrl } from '../utils/site';
 
 export default function ProjectsPage() {
   const [settings, setSettings] = useState(null);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [sortOrder, setSortOrder] = useState('newest');
   const [selectedTag, setSelectedTag] = useState('All');
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
+  const loadData = useCallback(() => {
+    setLoading(true);
+    setError(false);
     Promise.all([getSettings(), getProjects()])
       .then(([settingsData, projectsData]) => {
         setSettings(settingsData);
         setProjects(Array.isArray(projectsData) ? projectsData : []);
+        applySiteMeta(settingsData, 'All Projects');
         setLoading(false);
       })
       .catch((err) => {
         console.error(err);
+        setError(true);
         setLoading(false);
       });
   }, []);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    loadData();
+  }, [loadData]);
 
   const allTags = useMemo(() => {
     const set = new Set();
@@ -52,19 +61,29 @@ export default function ProjectsPage() {
     });
   }, [projects, selectedTag, sortOrder]);
 
-  const formatDate = (dateStr) => {
-    if (!dateStr) return 'Undated';
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#0B1220] text-[#22D3EE] font-mono">
         Loading projects...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-bg text-text font-mono p-6">
+        <div className="bg-surface border border-border rounded-xl p-8 max-w-md w-full text-center space-y-4">
+          <div className="text-red text-sm font-bold">✗ Failed to load projects</div>
+          <p className="text-xs text-muted">Unable to connect to the portfolio API.</p>
+          <div className="flex justify-center gap-3">
+            <button type="button" onClick={loadData} className="px-4 py-2 rounded bg-accent text-bg text-xs font-bold">
+              $ ./retry
+            </button>
+            <Link to="/" className="px-4 py-2 rounded border border-border text-xs text-muted hover:text-text">
+              Home
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -138,20 +157,23 @@ export default function ProjectsPage() {
                 key={project.id}
                 className="bg-white border-4 border-black shadow-[6px_6px_0_#000] flex flex-col md:flex-row overflow-hidden"
               >
-                {project.image_url ? (
-                  <img
-                    src={`${API_URL}${project.image_url}`}
-                    alt={project.title}
-                    className="w-full md:w-64 h-48 md:h-auto object-cover border-b-4 md:border-b-0 md:border-r-4 border-black shrink-0"
-                  />
+                {resolveMediaUrl(project.image_url) ? (
+                  <Link to={`/projects/${project.slug}`} className="block border-b-4 md:border-b-0 md:border-r-4 border-black shrink-0 overflow-hidden">
+                    <img
+                      src={resolveMediaUrl(project.image_url)}
+                      alt={project.title}
+                      className="w-full md:w-64 h-48 md:h-full object-cover hover:scale-105 transition-transform duration-300"
+                    />
+                  </Link>
                 ) : (
-                  <div
+                  <Link
+                    to={`/projects/${project.slug}`}
                     className={`w-full md:w-64 h-36 md:h-auto border-b-4 md:border-b-0 md:border-r-4 border-black flex items-center justify-center font-display text-4xl shrink-0 ${
                       index % 2 === 0 ? 'bg-[#2563EB] text-white' : 'bg-[#F97316] text-black'
                     }`}
                   >
                     {String(index + 1).padStart(2, '0')}
-                  </div>
+                  </Link>
                 )}
 
                 <div className="p-6 flex-1 flex flex-col justify-between">
@@ -166,7 +188,11 @@ export default function ProjectsPage() {
                         </span>
                       )}
                     </div>
-                    <h2 className="font-display text-2xl sm:text-3xl uppercase mb-2">{project.title}</h2>
+                    <h2 className="font-display text-2xl sm:text-3xl uppercase mb-2">
+                      <Link to={`/projects/${project.slug}`} className="hover:text-[#2563EB] transition-colors">
+                        {project.title}
+                      </Link>
+                    </h2>
                     <p className="text-sm font-medium mb-4">{project.description}</p>
                   </div>
 
@@ -179,17 +205,20 @@ export default function ProjectsPage() {
                           </span>
                         ))}
                     </div>
-                    <div className="flex gap-4">
-                      {project.demo_url && (
-                        <a href={project.demo_url} className="font-mono text-xs font-bold uppercase hover:text-[#2563EB]">
+                    <div className="flex flex-wrap gap-4">
+                      {hasValidUrl(project.demo_url) && (
+                        <a href={project.demo_url} target="_blank" rel="noreferrer" className="font-mono text-xs font-bold uppercase hover:text-[#2563EB]">
                           Live Demo →
                         </a>
                       )}
-                      {project.source_url && (
-                        <a href={project.source_url} className="font-mono text-xs font-bold uppercase hover:text-[#2563EB]">
+                      {hasValidUrl(project.source_url) && (
+                        <a href={project.source_url} target="_blank" rel="noreferrer" className="font-mono text-xs font-bold uppercase hover:text-[#2563EB]">
                           Source →
                         </a>
                       )}
+                      <Link to={`/projects/${project.slug}`} className="font-mono text-xs font-bold uppercase text-[#2563EB] hover:underline">
+                        Details →
+                      </Link>
                     </div>
                   </div>
                 </div>
@@ -197,6 +226,7 @@ export default function ProjectsPage() {
             ))}
           </div>
         </main>
+        <BrutalistFooter settings={settings} />
       </div>
     );
   }
@@ -307,16 +337,22 @@ export default function ProjectsPage() {
 
                 {/* Body */}
                 <div className="flex flex-col sm:flex-row">
-                  {project.image_url && (
-                    <img
-                      src={`${API_URL}${project.image_url}`}
-                      alt={project.title}
-                      className="w-full sm:w-56 md:w-64 h-48 sm:h-auto object-cover border-b sm:border-b-0 sm:border-r border-border shrink-0"
-                    />
+                  {resolveMediaUrl(project.image_url) && (
+                    <Link to={`/projects/${project.slug}`} className="block border-b sm:border-b-0 sm:border-r border-border shrink-0 overflow-hidden">
+                      <img
+                        src={resolveMediaUrl(project.image_url)}
+                        alt={project.title}
+                        className="w-full sm:w-56 md:w-64 h-48 sm:h-full object-cover hover:scale-105 transition-transform duration-300"
+                      />
+                    </Link>
                   )}
                   <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between min-w-0">
                     <div>
-                      <h2 className="text-xl font-bold text-text mb-2">{project.title}</h2>
+                      <h2 className="text-xl font-bold text-text mb-2">
+                        <Link to={`/projects/${project.slug}`} className="hover:text-accent transition-colors">
+                          {project.title}
+                        </Link>
+                      </h2>
                       <p className="text-[13px] text-muted leading-relaxed mb-4">
                         {project.description}
                       </p>
@@ -335,7 +371,7 @@ export default function ProjectsPage() {
                       </div>
 
                       <div className="flex flex-wrap gap-4 text-[12px]">
-                        {project.demo_url && (
+                        {hasValidUrl(project.demo_url) && (
                           <a
                             href={project.demo_url}
                             target="_blank"
@@ -345,7 +381,7 @@ export default function ProjectsPage() {
                             <span className="text-accent">↗</span> live demo
                           </a>
                         )}
-                        {project.source_url && (
+                        {hasValidUrl(project.source_url) && (
                           <a
                             href={project.source_url}
                             target="_blank"
@@ -355,6 +391,9 @@ export default function ProjectsPage() {
                             <span className="text-accent">↗</span> source code
                           </a>
                         )}
+                        <Link to={`/projects/${project.slug}`} className="text-accent hover:underline font-semibold">
+                          details →
+                        </Link>
                       </div>
                     </div>
                   </div>

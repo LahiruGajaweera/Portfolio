@@ -17,9 +17,18 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+  }
+
   body {
     background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-mono);
+  }
+
+  input[type="date"] {
+    color-scheme: dark;
   }
 }

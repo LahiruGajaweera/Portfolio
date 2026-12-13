@@ -1,14 +1,12 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import { hasValidUrl, resolveMediaUrl } from '../utils/site';
 
 export default function Hero({ settings }) {
   if (!settings) return null;
 
   const username = settings.owner_name?.toLowerCase().replace(/\s/g, '') || 'lahirugajaweera';
-  const cvHref = settings.cv_url
-    ? settings.cv_url.startsWith('/')
-      ? `${API_URL}${settings.cv_url}`
-      : settings.cv_url
-    : '#';
+  const showCv = hasValidUrl(settings.cv_url);
+  const cvHref = resolveMediaUrl(settings.cv_url);
+  const avatarHref = resolveMediaUrl(settings.avatar_url);
 
   return (
     <header className="pt-12 pb-14 sm:pt-16 sm:pb-16 md:pt-24 md:pb-20">
@@ -51,14 +49,16 @@ export default function Hero({ settings }) {
             >
               <span className="opacity-50 mr-1">$</span> ./projects
             </a>
-            <a
-              href={cvHref}
-              target={settings.cv_url ? '_blank' : undefined}
-              rel={settings.cv_url ? 'noreferrer' : undefined}
-              className="px-5 py-2.5 rounded border border-border text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors whitespace-nowrap"
-            >
-              <span className="text-green mr-1">$</span> ./download-cv
-            </a>
+            {showCv && (
+              <a
+                href={cvHref}
+                target="_blank"
+                rel="noreferrer"
+                className="px-5 py-2.5 rounded border border-border text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors whitespace-nowrap"
+              >
+                <span className="text-green mr-1">$</span> ./download-cv
+              </a>
+            )}
           </div>
         </div>
 
@@ -66,9 +66,9 @@ export default function Hero({ settings }) {
         <div className="w-52 h-52 sm:w-64 sm:h-64 md:w-72 md:h-72 lg:w-80 lg:h-80 shrink-0 relative">
           <div className="absolute inset-0 bg-accent rounded-lg transform rotate-3 opacity-20 animate-pulse" />
           <div className="absolute inset-0 bg-surface border-2 border-accent rounded-lg overflow-hidden shadow-[0_0_30px_rgba(34,211,238,0.15)]">
-            {settings.avatar_url ? (
+            {avatarHref ? (
               <img
-                src={`${API_URL}${settings.avatar_url}`}
+                src={avatarHref}
                 alt={settings.owner_name}
                 className="w-full h-full object-cover"
               />

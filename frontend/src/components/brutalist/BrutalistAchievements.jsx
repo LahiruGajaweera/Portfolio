@@ -5,7 +5,7 @@ export default function BrutalistAchievements({ achievements }) {
     <section id="achievements" className="py-14 md:py-20 bg-[#FFF8E7] border-t-4 border-black font-sans text-black">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="inline-block bg-black text-[#F5F0E6] font-mono text-xs font-bold px-3 py-1 mb-4 uppercase tracking-widest">
-          04 / Achievements
+          05 / Achievements
         </div>
         <h2 className="font-display text-4xl sm:text-5xl uppercase mb-8 md:mb-10">THE MILESTONES.</h2>
 

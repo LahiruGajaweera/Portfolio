@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sendMessage } from '../api';
+import { hasValidUrl } from '../utils/site';
 
 export default function Contact({ settings }) {
   const [name, setName] = useState('');
@@ -73,42 +74,48 @@ export default function Contact({ settings }) {
                 </div>
 
                 <div className="space-y-3">
-                  <a
-                    href={`mailto:${settings.email}`}
-                    className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-accent text-bg font-semibold text-sm hover:bg-[#67E8F9] transition-colors"
-                  >
-                    <span className="truncate">
-                      <span className="opacity-60 mr-1.5">$</span>email
-                      <span className="font-normal opacity-80 ml-2 text-xs hidden sm:inline">
-                        ({settings.email})
+                  {settings.email && (
+                    <a
+                      href={`mailto:${settings.email}`}
+                      className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-accent text-bg font-semibold text-sm hover:bg-[#67E8F9] transition-colors"
+                    >
+                      <span className="truncate">
+                        <span className="opacity-60 mr-1.5">$</span>email
+                        <span className="font-normal opacity-80 ml-2 text-xs hidden sm:inline">
+                          ({settings.email})
+                        </span>
                       </span>
-                    </span>
-                    <span className="shrink-0">↗</span>
-                  </a>
+                      <span className="shrink-0">↗</span>
+                    </a>
+                  )}
 
-                  <a
-                    href={settings.linkedin_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border bg-bg/40 text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors"
-                  >
-                    <span>
-                      <span className="text-green mr-1.5">$</span>linkedin
-                    </span>
-                    <span className="text-muted text-xs shrink-0">profile ↗</span>
-                  </a>
+                  {hasValidUrl(settings.linkedin_url) && (
+                    <a
+                      href={settings.linkedin_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border bg-bg/40 text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors"
+                    >
+                      <span>
+                        <span className="text-green mr-1.5">$</span>linkedin
+                      </span>
+                      <span className="text-muted text-xs shrink-0">profile ↗</span>
+                    </a>
+                  )}
 
-                  <a
-                    href={settings.github_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border bg-bg/40 text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors"
-                  >
-                    <span>
-                      <span className="text-green mr-1.5">$</span>github
-                    </span>
-                    <span className="text-muted text-xs shrink-0">repos ↗</span>
-                  </a>
+                  {hasValidUrl(settings.github_url) && (
+                    <a
+                      href={settings.github_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-border bg-bg/40 text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors"
+                    >
+                      <span>
+                        <span className="text-green mr-1.5">$</span>github
+                      </span>
+                      <span className="text-muted text-xs shrink-0">repos ↗</span>
+                    </a>
+                  )}
                 </div>
               </div>
 

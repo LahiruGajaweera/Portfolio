@@ -9,8 +9,22 @@ export default function Settings() {
   const [uploadingCv, setUploadingCv] = useState(false);
   const [status, setStatus] = useState({ type: '', text: '' });
 
+  // Account security state
+  const [accountEmail, setAccountEmail] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingAccount, setSavingAccount] = useState(false);
+  const [accountStatus, setAccountStatus] = useState({ type: '', text: '' });
+
   useEffect(() => {
     getSettings().then(setSettings).catch(console.error);
+    fetch(`${API_URL}/api/me`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => {
+        if (me?.email) setAccountEmail(me.email);
+      })
+      .catch(console.error);
   }, []);
 
   const updateField = (key, value) => {
@@ -334,6 +348,122 @@ export default function Settings() {
             {saving ? 'Saving...' : 'Save Settings'}
           </button>
         </div>
+      </form>
+
+      {/* Account Security Form */}
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setAccountStatus({ type: '', text: '' });
+          if (newPassword && newPassword !== confirmPassword) {
+            setAccountStatus({ type: 'error', text: 'New passwords do not match.' });
+            return;
+          }
+          setSavingAccount(true);
+          try {
+            const res = await fetch(`${API_URL}/api/account`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({
+                current_password: currentPassword,
+                new_email: accountEmail,
+                new_password: newPassword
+              })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+              setAccountStatus({ type: 'success', text: 'Admin account credentials updated!' });
+              setCurrentPassword('');
+              setNewPassword('');
+              setConfirmPassword('');
+            } else {
+              setAccountStatus({ type: 'error', text: data.error || 'Failed to update account.' });
+            }
+          } catch {
+            setAccountStatus({ type: 'error', text: 'Network error while updating account.' });
+          } finally {
+            setSavingAccount(false);
+          }
+        }}
+        className="mt-10 bg-card border border-border rounded-xl p-6 space-y-4"
+      >
+        <div className="border-b border-border pb-3">
+          <h3 className="text-base font-bold text-yellow">Account Security (Admin Login)</h3>
+          <p className="text-xs text-muted mt-1">
+            Change your admin login email or password. Enter your current password to confirm.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className={labelClass}>Admin Login Email</label>
+            <input
+              type="email"
+              required
+              value={accountEmail}
+              onChange={(e) => setAccountEmail(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Current Password</label>
+            <input
+              type="password"
+              required
+              placeholder="Required to save changes"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className={labelClass}>New Password (Optional)</label>
+            <input
+              type="password"
+              minLength={6}
+              placeholder="Min 6 characters (leave blank to keep current)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Confirm New Password</label>
+            <input
+              type="password"
+              placeholder="Re-enter new password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        {accountStatus.text && (
+          <div
+            role="status"
+            className={`text-xs px-4 py-3 rounded-lg border ${
+              accountStatus.type === 'success'
+                ? 'bg-green/10 border-green/40 text-green'
+                : 'bg-red/10 border-red/40 text-red'
+            }`}
+          >
+            {accountStatus.type === 'success' ? '✓ ' : '✗ '}
+            {accountStatus.text}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={savingAccount}
+          className="bg-surface border border-yellow/60 text-yellow font-bold px-6 py-2.5 rounded-lg hover:bg-yellow hover:text-bg transition-colors disabled:opacity-60 text-sm"
+        >
+          {savingAccount ? 'Updating...' : 'Update Account Credentials'}
+        </button>
       </form>
     </div>
   );
