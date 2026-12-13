@@ -30,11 +30,17 @@ export default function AdminLayout() {
       <NavLink to="/admin/projects" className={navLinkClass} onClick={onNavigate}>
         Manage Projects
       </NavLink>
+      <NavLink to="/admin/skills" className={navLinkClass} onClick={onNavigate}>
+        Skills
+      </NavLink>
       <NavLink to="/admin/certifications" className={navLinkClass} onClick={onNavigate}>
         Certifications
       </NavLink>
       <NavLink to="/admin/achievements" className={navLinkClass} onClick={onNavigate}>
         Achievements
+      </NavLink>
+      <NavLink to="/admin/messages" className={navLinkClass} onClick={onNavigate}>
+        Messages
       </NavLink>
       <NavLink to="/admin/settings" className={navLinkClass} onClick={onNavigate}>
         Site Settings

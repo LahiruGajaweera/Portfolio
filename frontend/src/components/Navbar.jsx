@@ -4,6 +4,7 @@ export default function Navbar() {
   const [open, setOpen] = useState(false);
 
   const links = [
+    { href: '#about', label: 'about' },
     { href: '#skills', label: 'skills' },
     { href: '#projects', label: 'projects' },
     { href: '#certifications', label: 'certs' },

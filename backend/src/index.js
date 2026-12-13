@@ -112,8 +112,37 @@ app.get('/api/settings', async (_req, res) => {
 });
 
 app.get('/api/skills', async (_req, res) => {
-  const [rows] = await pool.query('SELECT * FROM skills ORDER BY category, display_order');
+  const [rows] = await pool.query('SELECT * FROM skills ORDER BY category, display_order, id');
   res.json(rows);
+});
+
+app.post('/api/skills', requireAuth, async (req, res) => {
+  const category = typeof req.body.category === 'string' ? req.body.category.trim() : '';
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const displayOrder = Number.isFinite(Number(req.body.display_order)) ? Number(req.body.display_order) : 0;
+
+  if (!category || !name) {
+    return res.status(400).json({ error: 'Category and skill name are required.' });
+  }
+
+  try {
+    await pool.query(
+      'INSERT INTO skills (category, name, display_order) VALUES (?, ?, ?)',
+      [category, name, displayOrder]
+    );
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/skills/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM skills WHERE id = ?', [req.params.id]);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.get('/api/projects', async (_req, res) => {
@@ -211,20 +240,66 @@ app.delete('/api/projects/:id', requireAuth, async (req, res) => {
 // --- ADMIN SETTINGS ROUTES ---
 
 app.put('/api/settings', requireAuth, async (req, res) => {
-  const { 
-    active_theme, owner_name, role_title, 
-    hero_headline, hero_subline, cv_url 
+  const {
+    active_theme,
+    site_title,
+    meta_description,
+    owner_name,
+    role_title,
+    hero_headline,
+    hero_subline,
+    bio,
+    university,
+    degree,
+    location,
+    email,
+    github_url,
+    linkedin_url,
+    cv_url
   } = req.body;
-  
+
+  const theme = active_theme === 'brutalist' ? 'brutalist' : 'terminal';
+
   try {
     await pool.query(
-      `UPDATE settings SET 
-        active_theme = ?, owner_name = ?, role_title = ?, 
-        hero_headline = ?, hero_subline = ?, cv_url = ? 
+      `UPDATE settings SET
+        active_theme = ?, site_title = ?, meta_description = ?,
+        owner_name = ?, role_title = ?, hero_headline = ?, hero_subline = ?,
+        bio = ?, university = ?, degree = ?, location = ?,
+        email = ?, github_url = ?, linkedin_url = ?, cv_url = ?
        WHERE id = 1`,
-      [active_theme, owner_name, role_title, hero_headline, hero_subline, cv_url]
+      [
+        theme,
+        site_title || 'Portfolio',
+        meta_description || null,
+        owner_name || 'Lahiru Gajaweera',
+        role_title || '',
+        hero_headline || '',
+        hero_subline || '',
+        bio || null,
+        university || null,
+        degree || null,
+        location || null,
+        email || '',
+        github_url || null,
+        linkedin_url || null,
+        cv_url || null
+      ]
     );
     res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/settings/cv', requireAuth, upload.single('cv'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No CV file uploaded' });
+
+  const cv_url = `/uploads/${req.file.filename}`;
+
+  try {
+    await pool.query('UPDATE settings SET cv_url = ? WHERE id = 1', [cv_url]);
+    res.json({ ok: true, cv_url });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -287,6 +362,61 @@ app.post('/api/settings/avatar', requireAuth, upload.single('avatar'), async (re
   try {
     await pool.query('UPDATE settings SET avatar_url = ? WHERE id = 1', [avatar_url]);
     res.json({ ok: true, avatar_url });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- CONTACT MESSAGES ROUTES ---
+app.post('/api/messages', async (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+  const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+
+  if (!name || !email || !message) {
+    return res.status(400).json({ error: 'Name, email, and message are required.' });
+  }
+  if (name.length > 100 || email.length > 255) {
+    return res.status(400).json({ error: 'Name or email exceeds maximum length.' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+
+  try {
+    await pool.query(
+      'INSERT INTO messages (name, email, message) VALUES (?, ?, ?)',
+      [name, email, message]
+    );
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/messages', requireAuth, async (_req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM messages ORDER BY created_at DESC, id DESC');
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/messages/:id/read', requireAuth, async (req, res) => {
+  const isRead = req.body.is_read !== undefined ? Boolean(req.body.is_read) : true;
+  try {
+    await pool.query('UPDATE messages SET is_read = ? WHERE id = ?', [isRead, req.params.id]);
+    res.json({ ok: true, is_read: isRead });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/messages/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM messages WHERE id = ?', [req.params.id]);
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

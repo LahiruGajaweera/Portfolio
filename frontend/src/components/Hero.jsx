@@ -1,7 +1,14 @@
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
 export default function Hero({ settings }) {
   if (!settings) return null;
 
   const username = settings.owner_name?.toLowerCase().replace(/\s/g, '') || 'lahirugajaweera';
+  const cvHref = settings.cv_url
+    ? settings.cv_url.startsWith('/')
+      ? `${API_URL}${settings.cv_url}`
+      : settings.cv_url
+    : '#';
 
   return (
     <header className="pt-12 pb-14 sm:pt-16 sm:pb-16 md:pt-24 md:pb-20">
@@ -45,7 +52,9 @@ export default function Hero({ settings }) {
               <span className="opacity-50 mr-1">$</span> ./projects
             </a>
             <a
-              href={settings.cv_url || '#'}
+              href={cvHref}
+              target={settings.cv_url ? '_blank' : undefined}
+              rel={settings.cv_url ? 'noreferrer' : undefined}
               className="px-5 py-2.5 rounded border border-border text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors whitespace-nowrap"
             >
               <span className="text-green mr-1">$</span> ./download-cv
@@ -59,7 +68,7 @@ export default function Hero({ settings }) {
           <div className="absolute inset-0 bg-surface border-2 border-accent rounded-lg overflow-hidden shadow-[0_0_30px_rgba(34,211,238,0.15)]">
             {settings.avatar_url ? (
               <img
-                src={`http://localhost:8000${settings.avatar_url}`}
+                src={`${API_URL}${settings.avatar_url}`}
                 alt={settings.owner_name}
                 className="w-full h-full object-cover"
               />

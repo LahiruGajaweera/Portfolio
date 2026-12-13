@@ -3,6 +3,7 @@ import { getSettings, getSkills, getProjects, getCertifications, getAchievements
 
 import Navbar from '../components/Navbar';
 import Hero from '../components/Hero';
+import About from '../components/About';
 import Skills from '../components/Skills';
 import Projects from '../components/Projects';
 import Certifications from '../components/Certifications';
@@ -14,6 +15,10 @@ import BrutalistNavbar from '../components/brutalist/BrutalistNavbar';
 import BrutalistHero from '../components/brutalist/BrutalistHero';
 import BrutalistSkills from '../components/brutalist/BrutalistSkills';
 import BrutalistProjects from '../components/brutalist/BrutalistProjects';
+import BrutalistCertifications from '../components/brutalist/BrutalistCertifications';
+import BrutalistAchievements from '../components/brutalist/BrutalistAchievements';
+import BrutalistContact from '../components/brutalist/BrutalistContact';
+import BrutalistFooter from '../components/brutalist/BrutalistFooter';
 
 export default function Public() {
   const [data, setData] = useState({ settings: null, skills: [], projects: [], certifications: [], achievements: [] });
@@ -23,6 +28,7 @@ export default function Public() {
     Promise.all([getSettings(), getSkills(), getProjects(), getCertifications(), getAchievements()])
       .then(([settings, skills, projects, certifications, achievements]) => {
         setData({ settings, skills, projects, certifications, achievements });
+        if (settings?.site_title) document.title = settings.site_title;
         setLoading(false);
       }).catch(err => { console.error(err); setLoading(false); });
   }, []);
@@ -31,13 +37,17 @@ export default function Public() {
 
   if (data.settings?.active_theme === 'brutalist') {
     return (
-      <div className="min-h-screen bg-[#F5F0E6]">
-        <BrutalistNavbar />
-        <main>
+      <div className="min-h-screen bg-[#F5F0E6] flex flex-col">
+        <BrutalistNavbar settings={data.settings} />
+        <main className="flex-1">
           <BrutalistHero settings={data.settings} />
           <BrutalistSkills skills={data.skills} />
           <BrutalistProjects projects={data.projects} />
+          <BrutalistCertifications certifications={data.certifications} />
+          <BrutalistAchievements achievements={data.achievements} />
+          <BrutalistContact settings={data.settings} />
         </main>
+        <BrutalistFooter settings={data.settings} />
       </div>
     );
   }
@@ -47,6 +57,7 @@ export default function Public() {
       <Navbar />
       <main className="flex-1">
         <Hero settings={data.settings} />
+        <About settings={data.settings} />
         <Skills skills={data.skills} />
         <Projects projects={data.projects} />
         <Certifications certifications={data.certifications} />

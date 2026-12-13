@@ -15,3 +15,10 @@ export const login = (email, password) => fetch(`${API_URL}/api/login`, {
 export const logout = () => fetch(`${API_URL}/api/logout`, { method: 'POST', ...fetchOptions });
 export const getCertifications = () => fetch(`${API_URL}/api/certifications`, fetchOptions).then(r => r.json());
 export const getAchievements = () => fetch(`${API_URL}/api/achievements`, fetchOptions).then(r => r.json());
+export const getMessages = () => fetch(`${API_URL}/api/messages`, fetchOptions).then(r => r.json());
+export const sendMessage = (payload) => fetch(`${API_URL}/api/messages`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(payload),
+  ...fetchOptions
+});
