@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getMessages } from '../../api';
+import { adminFetch, getMessages } from '../../api';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -24,10 +24,9 @@ export default function ManageMessages() {
   }, []);
 
   const handleToggleRead = async (msg) => {
-    const res = await fetch(`${API_URL}/api/messages/${msg.id}/read`, {
+    const res = await adminFetch(`${API_URL}/api/messages/${msg.id}/read`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({ is_read: !Boolean(msg.is_read) })
     });
     if (res.ok) {
@@ -38,9 +37,8 @@ export default function ManageMessages() {
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this message?')) return;
-    const res = await fetch(`${API_URL}/api/messages/${id}`, {
-      method: 'DELETE',
-      credentials: 'include'
+    const res = await adminFetch(`${API_URL}/api/messages/${id}`, {
+      method: 'DELETE'
     });
     if (res.ok) {
       await loadMessages();

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getAchievements } from '../../api';
+import { adminFetch, getAchievements } from '../../api';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, hasValidUrl } from '../../utils/site';
+import { API_URL, hasValidUrl, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
 export default function ManageAchievements() {
@@ -59,7 +59,7 @@ export default function ManageAchievements() {
     setEditId(item.id);
     setTitle(item.title || '');
     setDescription(item.description || '');
-    setDate(item.date_earned ? String(item.date_earned).slice(0, 10) : '');
+    setDate(toDateInput(item.date_earned));
     setUrl(item.url || '');
     setPostToTimeline(false);
     setStatus({ type: '', text: '' });
@@ -74,10 +74,9 @@ export default function ManageAchievements() {
     const endpoint = editId ? `${API_URL}/api/achievements/${editId}` : `${API_URL}/api/achievements`;
 
     try {
-      const res = await fetch(endpoint, {
+      const res = await adminFetch(endpoint, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           title,
           description,
@@ -114,7 +113,7 @@ export default function ManageAchievements() {
         title: item.title,
         content: item.description || item.title,
         category: 'achievement',
-        eventDate: item.date_earned ? String(item.date_earned).slice(0, 10) : '',
+        eventDate: toDateInput(item.date_earned),
         tags: ['Achievement'],
         linkUrl: item.url || ''
       });
@@ -131,7 +130,7 @@ export default function ManageAchievements() {
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this achievement?')) return;
     setStatus({ type: '', text: '' });
-    const res = await fetch(`${API_URL}/api/achievements/${id}`, { method: 'DELETE', credentials: 'include' });
+    const res = await adminFetch(`${API_URL}/api/achievements/${id}`, { method: 'DELETE' });
     if (res.ok) {
       if (editId === id) closeModal();
       await loadItems();
@@ -170,12 +169,15 @@ export default function ManageAchievements() {
         </button>
       </div>
 
-      <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
+      {!isModalOpen && (
+        <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
+      )}
 
       {/* Centered Add / Edit Modal */}
       <AdminModal
         open={isModalOpen}
         onClose={closeModal}
+        status={status}
         title={editId ? 'Edit Achievement' : 'Add Achievement'}
         subtitle="Enter achievement details below. Press Esc or ✕ to close."
       >

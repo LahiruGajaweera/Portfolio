@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getSkills } from '../../api';
+import { adminFetch, getSkills } from '../../api';
+import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL } from '../../utils/site';
 
@@ -10,6 +11,7 @@ export default function ManageSkills() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [editId, setEditId] = useState(null);
   const [category, setCategory] = useState('Languages');
   const [name, setName] = useState('');
   const [displayOrder, setDisplayOrder] = useState('0');
@@ -34,12 +36,14 @@ export default function ManageSkills() {
 
   const closeModal = () => {
     setIsModalOpen(false);
+    setEditId(null);
     setName('');
     setDisplayOrder('0');
     setPostToTimeline(true);
   };
 
   const openModal = (initialCategory = 'Languages') => {
+    setEditId(null);
     setCategory(initialCategory);
     setName('');
     setDisplayOrder('0');
@@ -48,24 +52,24 @@ export default function ManageSkills() {
     setIsModalOpen(true);
   };
 
-  useEffect(() => {
-    if (!isModalOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') closeModal();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isModalOpen]);
+  const handleEdit = (skill) => {
+    setEditId(skill.id);
+    setCategory(skill.category);
+    setName(skill.name);
+    setDisplayOrder(String(skill.display_order ?? 0));
+    setPostToTimeline(false);
+    setStatus({ type: '', text: '' });
+    setIsModalOpen(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     setStatus({ type: '', text: '' });
     try {
-      const res = await fetch(`${API_URL}/api/skills`, {
-        method: 'POST',
+      const res = await adminFetch(editId ? `${API_URL}/api/skills/${editId}` : `${API_URL}/api/skills`, {
+        method: editId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           category,
           name,
@@ -74,17 +78,18 @@ export default function ManageSkills() {
         })
       });
       if (res.ok) {
-        const addedName = name.trim();
-        const addedCategory = category.trim();
+        const text = editId
+          ? `Updated "${name.trim()}".`
+          : `Added "${name.trim()}" to ${category.trim()}.`;
         closeModal();
         await loadSkills();
-        setStatus({ type: 'success', text: `Added "${addedName}" to ${addedCategory}.` });
+        setStatus({ type: 'success', text });
       } else {
         const data = await res.json().catch(() => ({}));
-        setStatus({ type: 'error', text: data.error || 'Failed to add skill.' });
+        setStatus({ type: 'error', text: data.error || 'Failed to save skill.' });
       }
     } catch {
-      setStatus({ type: 'error', text: 'Network error while adding skill.' });
+      setStatus({ type: 'error', text: 'Network error while saving skill.' });
     } finally {
       setSaving(false);
     }
@@ -93,9 +98,8 @@ export default function ManageSkills() {
   const handleDelete = async (id, skillName) => {
     if (!window.confirm(`Remove "${skillName}"?`)) return;
     setStatus({ type: '', text: '' });
-    const res = await fetch(`${API_URL}/api/skills/${id}`, {
-      method: 'DELETE',
-      credentials: 'include'
+    const res = await adminFetch(`${API_URL}/api/skills/${id}`, {
+      method: 'DELETE'
     });
     if (res.ok) {
       await loadSkills();
@@ -152,122 +156,99 @@ export default function ManageSkills() {
         </button>
       </div>
 
-      <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
+      {!isModalOpen && (
+        <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
+      )}
 
-      {/* Centered Add Skill Modal */}
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
-          onClick={closeModal}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="skill-modal-title"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-card border border-border rounded-xl shadow-2xl max-h-[90vh] overflow-y-auto"
-          >
-            {/* Modal Header */}
-            <div className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm flex items-center justify-between gap-3 px-6 py-4 border-b border-border">
-              <div>
-                <h3 id="skill-modal-title" className="text-lg font-bold text-green">
-                  Add New Skill
-                </h3>
-                <p className="text-[11px] text-muted mt-0.5">
-                  Choose a category or type a new one. Press Esc or ✕ to close.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={closeModal}
-                aria-label="Close modal"
-                className="px-2.5 py-1 rounded border border-border text-xs text-muted hover:text-text hover:border-accent transition-colors"
-              >
-                ✕
-              </button>
+      {/* Add / Edit Skill Modal */}
+      <AdminModal
+        open={isModalOpen}
+        onClose={closeModal}
+        status={status}
+        maxWidth="max-w-xl"
+        title={editId ? 'Edit Skill' : 'Add New Skill'}
+        subtitle="Choose a category or type a new one. Press Esc or ✕ to close."
+      >
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+                Category <span className="text-red">*</span>
+              </label>
+              <input
+                required
+                list="skill-categories"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="e.g., Frontend"
+                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+              />
+              <datalist id="skill-categories">
+                {existingCategories.map((cat) => (
+                  <option key={cat} value={cat} />
+                ))}
+              </datalist>
             </div>
 
-            {/* Compact 2-Column Form */}
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                    Category <span className="text-red">*</span>
-                  </label>
-                  <input
-                    required
-                    list="skill-categories"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    placeholder="e.g., Frontend"
-                    className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-                  />
-                  <datalist id="skill-categories">
-                    {existingCategories.map((cat) => (
-                      <option key={cat} value={cat} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                    Display Order
-                  </label>
-                  <input
-                    type="number"
-                    value={displayOrder}
-                    onChange={(e) => setDisplayOrder(e.target.value)}
-                    className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text focus:outline-none focus:border-accent"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                  Skill Name <span className="text-red">*</span>
-                </label>
-                <input
-                  required
-                  autoFocus
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Docker, TypeScript, Redis"
-                  className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <label className="flex items-center gap-3 bg-surface border border-border p-3 rounded-lg cursor-pointer hover:border-accent/50 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={postToTimeline}
-                  onChange={(e) => setPostToTimeline(e.target.checked)}
-                  className="w-4 h-4 accent-[#22D3EE] shrink-0"
-                />
-                <span className="text-xs text-text">
-                  Also post &quot;Learned {name.trim() || 'skill'}&quot; to Journey Timeline
-                </span>
+            <div>
+              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+                Display Order
               </label>
-
-              <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="px-4 py-2 rounded-lg border border-border text-sm text-muted hover:text-text hover:border-accent/50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="bg-accent text-bg font-bold px-6 py-2 rounded-lg text-sm hover:opacity-90 disabled:opacity-60"
-                >
-                  {saving ? 'Adding...' : 'Save Skill'}
-                </button>
-              </div>
-            </form>
+              <input
+                type="number"
+                value={displayOrder}
+                onChange={(e) => setDisplayOrder(e.target.value)}
+                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text focus:outline-none focus:border-accent"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div>
+            <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+              Skill Name <span className="text-red">*</span>
+            </label>
+            <input
+              required
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., Docker, TypeScript, Redis"
+              className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+            />
+          </div>
+
+          {!editId && (
+            <label className="flex items-center gap-3 bg-surface border border-border p-3 rounded-lg cursor-pointer hover:border-accent/50 transition-colors">
+              <input
+                type="checkbox"
+                checked={postToTimeline}
+                onChange={(e) => setPostToTimeline(e.target.checked)}
+                className="w-4 h-4 accent-[#22D3EE] shrink-0"
+              />
+              <span className="text-xs text-text">
+                Also post &quot;Learned {name.trim() || 'skill'}&quot; to Journey Timeline
+              </span>
+            </label>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="px-4 py-2 rounded-lg border border-border text-sm text-muted hover:text-text hover:border-accent/50 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="bg-accent text-bg font-bold px-6 py-2 rounded-lg text-sm hover:opacity-90 disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : editId ? 'Update Skill' : 'Save Skill'}
+            </button>
+          </div>
+        </form>
+      </AdminModal>
 
       {/* Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -319,7 +300,14 @@ export default function ManageSkills() {
                     key={skill.id}
                     className="inline-flex items-center gap-2 bg-surface border border-border rounded-lg px-3 py-1.5 text-xs text-text"
                   >
-                    <span>{skill.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleEdit(skill)}
+                      title={`Edit ${skill.name}`}
+                      className="hover:text-accent transition-colors"
+                    >
+                      {skill.name}
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(skill.id, skill.name)}

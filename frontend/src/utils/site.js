@@ -40,9 +40,22 @@ export function applySiteMeta(settings, pagePrefix) {
  */
 export function formatDate(dateStr) {
   if (!dateStr) return 'Undated';
-  return new Date(dateStr).toLocaleDateString('en-US', {
+  // A date without a time would be read as UTC and can show as the previous day
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
+  return new Date(isDateOnly ? `${dateStr}T00:00` : dateStr).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric'
   });
+}
+
+/**
+ * Converts a date value to the local YYYY-MM-DD string that date inputs need.
+ */
+export function toDateInput(value) {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const d = new Date(value);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

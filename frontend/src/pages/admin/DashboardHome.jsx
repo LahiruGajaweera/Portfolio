@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  adminFetch,
   getSettings,
   getProjects,
   getSkills,
@@ -27,7 +28,6 @@ export default function DashboardHome() {
   const [recentProjects, setRecentProjects] = useState([]);
   const [recentTimeline, setRecentTimeline] = useState([]);
   const [uploading, setUploading] = useState(false);
-  const [switchingTheme, setSwitchingTheme] = useState(false);
   const [status, setStatus] = useState({ type: '', text: '' });
 
   const loadData = async () => {
@@ -75,16 +75,16 @@ export default function DashboardHome() {
     formData.append('avatar', file);
 
     try {
-      const res = await fetch(`${API_URL}/api/settings/avatar`, {
+      const res = await adminFetch(`${API_URL}/api/settings/avatar`, {
         method: 'POST',
-        credentials: 'include',
         body: formData
       });
       if (res.ok) {
         await loadData();
         setStatus({ type: 'success', text: 'Profile avatar updated!' });
       } else {
-        setStatus({ type: 'error', text: 'Failed to upload image.' });
+        const data = await res.json().catch(() => ({}));
+        setStatus({ type: 'error', text: data.error || 'Failed to upload image.' });
       }
     } catch (err) {
       console.error(err);
@@ -98,9 +98,8 @@ export default function DashboardHome() {
     if (!window.confirm('Remove your profile avatar?')) return;
     setStatus({ type: '', text: '' });
     try {
-      const res = await fetch(`${API_URL}/api/settings/avatar`, {
-        method: 'DELETE',
-        credentials: 'include'
+      const res = await adminFetch(`${API_URL}/api/settings/avatar`, {
+        method: 'DELETE'
       });
       if (res.ok) {
         await loadData();
@@ -110,30 +109,6 @@ export default function DashboardHome() {
       }
     } catch {
       setStatus({ type: 'error', text: 'Network error while removing avatar.' });
-    }
-  };
-
-  const handleThemeSwitch = async (nextTheme) => {
-    if (settings?.active_theme === nextTheme || switchingTheme) return;
-    setSwitchingTheme(true);
-    setStatus({ type: '', text: '' });
-    try {
-      const res = await fetch(`${API_URL}/api/settings/theme`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ active_theme: nextTheme })
-      });
-      if (res.ok) {
-        setSettings((prev) => ({ ...prev, active_theme: nextTheme }));
-        setStatus({ type: 'success', text: `Public theme switched to ${nextTheme.toUpperCase()}.` });
-      } else {
-        setStatus({ type: 'error', text: 'Failed to switch theme.' });
-      }
-    } catch {
-      setStatus({ type: 'error', text: 'Network error while switching theme.' });
-    } finally {
-      setSwitchingTheme(false);
     }
   };
 
@@ -223,32 +198,6 @@ export default function DashboardHome() {
           >
             Inbox: {stats.unreadMessages} unread
           </button>
-          <div className="inline-flex items-center rounded-full bg-card border border-border p-0.5 text-[11px]">
-            <button
-              type="button"
-              disabled={switchingTheme}
-              onClick={() => handleThemeSwitch('terminal')}
-              className={`px-2.5 py-1 rounded-full font-bold transition-colors ${
-                settings.active_theme === 'terminal'
-                  ? 'bg-accent text-bg'
-                  : 'text-muted hover:text-text'
-              }`}
-            >
-              Terminal
-            </button>
-            <button
-              type="button"
-              disabled={switchingTheme}
-              onClick={() => handleThemeSwitch('brutalist')}
-              className={`px-2.5 py-1 rounded-full font-bold transition-colors ${
-                settings.active_theme === 'brutalist'
-                  ? 'bg-yellow text-bg'
-                  : 'text-muted hover:text-text'
-              }`}
-            >
-              Brutalist
-            </button>
-          </div>
           <button
             onClick={() => navigate('/')}
             className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-surface border border-border text-text hover:border-accent hover:text-accent transition-colors whitespace-nowrap"

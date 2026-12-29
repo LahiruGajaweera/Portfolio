@@ -4,6 +4,7 @@ import session from 'express-session';
 import bcrypt from 'bcrypt';
 import mysql from 'mysql2/promise';
 import multer from 'multer';
+import { rateLimit } from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
@@ -19,19 +20,50 @@ const storage = multer.diskStorage({
     cb(null, path.join(__dirname, '../public/uploads'));
   },
   filename: (req, file, cb) => {
-    // Generate a unique filename (timestamp + original extension)
-    cb(null, Date.now() + path.extname(file.originalname));
+    // Unique filename; the extension comes from the validated type, not from the client's filename
+    cb(null, Date.now() + UPLOAD_EXTENSIONS[file.mimetype]);
   }
 });
-const upload = multer({ storage });
+
+const UPLOAD_EXTENSIONS = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'application/pdf': '.pdf'
+};
+const MAX_UPLOAD_MB = 5;
+
+const upload = multer({
+  storage,
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const isPdf = file.mimetype === 'application/pdf';
+    const allowed = file.fieldname === 'cv' ? isPdf : !isPdf && file.mimetype in UPLOAD_EXTENSIONS;
+    if (allowed) return cb(null, true);
+
+    const err = new Error(
+      file.fieldname === 'cv' ? 'CV must be a PDF file.' : 'Image must be a JPG, PNG, WebP or GIF file.'
+    );
+    err.status = 400;
+    cb(err);
+  }
+});
 
 const app = express();
+
+// Behind a reverse proxy, set TRUST_PROXY to the number of proxies so rate limits see the real client IP
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
 
 app.use(cors({ 
   origin: 'http://localhost:5173', 
   credentials: true 
 }));
 app.use(express.json());
+app.use((req, _res, next) => {
+  req.body ??= {}; // Express 5 leaves body undefined when none is sent
+  next();
+});
 
 // Serve uploaded images statically so the frontend can access them
 app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
@@ -55,21 +87,52 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME,
   waitForConnections: true,
   connectionLimit: 10,
-  allowPublicKeyRetrieval: true, 
+  allowPublicKeyRetrieval: true,
+  dateStrings: ['DATE'] // keep DATE columns as YYYY-MM-DD; as Date objects they shift a day outside UTC
+});
+
+// Logs the real error and sends the client a message without database details
+const sendServerError = (res, err) => {
+  if (err.code === 'ER_DUP_ENTRY') {
+    return res.status(409).json({ error: 'An item with the same name already exists.' });
+  }
+  console.error(err);
+  res.status(500).json({ error: 'Something went wrong. Please try again.' });
+};
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many login attempts. Please try again in 15 minutes.' }
+});
+
+const contactLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  skipFailedRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many messages sent. Please try again later.' }
 });
 
 // Middleware to protect admin routes
 const requireAuth = (req, res, next) => {
   if (!req.session.userId) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    return res.status(401).json({ error: 'Your session has expired. Please log in again.' });
   }
   next();
 };
 
 // --- AUTH ROUTES ---
 
-app.post('/api/login', async (req, res) => {
+app.post('/api/login', loginLimiter, async (req, res) => {
   const { email, password } = req.body;
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
   try {
     const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email]);
     if (rows.length === 0) return res.status(401).json({ error: 'Invalid email or password' });
@@ -81,7 +144,7 @@ app.post('/api/login', async (req, res) => {
     req.session.userId = user.id;
     res.json({ ok: true, user: { id: user.id, email: user.email, name: user.display_name } });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -97,7 +160,7 @@ app.get('/api/me', async (req, res) => {
     if (rows.length === 0) return res.status(401).json({ error: 'Not logged in' });
     res.json(rows[0]);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -122,7 +185,7 @@ app.put('/api/account', requireAuth, async (req, res) => {
 
     const user = rows[0];
     const match = await bcrypt.compare(currentPassword, user.password_hash);
-    if (!match) return res.status(401).json({ error: 'Current password is incorrect.' });
+    if (!match) return res.status(403).json({ error: 'Current password is incorrect.' });
 
     if (newPassword) {
       const passwordHash = await bcrypt.hash(newPassword, 10);
@@ -137,7 +200,7 @@ app.put('/api/account', requireAuth, async (req, res) => {
 
     res.json({ ok: true, email: newEmail });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -148,7 +211,8 @@ app.get('/api/health', async (_req, res) => {
     const [rows] = await pool.query('SELECT 1 AS ok');
     res.json({ ok: true, db: rows[0].ok === 1 });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    console.error(err);
+    res.status(500).json({ ok: false, error: 'Database unavailable' });
   }
 });
 
@@ -180,6 +244,10 @@ const parseTagsInput = (tags) => {
   }
   return [];
 };
+
+// Project dates are stored in created_at; noon keeps the same calendar day in nearby time zones
+const parseProjectDate = (value) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? `${value} 12:00:00` : null;
 
 const todayIsoDate = () => new Date().toISOString().slice(0, 10);
 
@@ -227,7 +295,28 @@ app.post('/api/skills', requireAuth, async (req, res) => {
 
     res.status(201).json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
+  }
+});
+
+app.put('/api/skills/:id', requireAuth, async (req, res) => {
+  const category = typeof req.body.category === 'string' ? req.body.category.trim() : '';
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const displayOrder = Number.isFinite(Number(req.body.display_order)) ? Number(req.body.display_order) : 0;
+
+  if (!category || !name) {
+    return res.status(400).json({ error: 'Category and skill name are required.' });
+  }
+
+  try {
+    const [result] = await pool.query(
+      'UPDATE skills SET category = ?, name = ?, display_order = ? WHERE id = ?',
+      [category, name, displayOrder, req.params.id]
+    );
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Skill not found.' });
+    res.json({ ok: true });
+  } catch (err) {
+    sendServerError(res, err);
   }
 });
 
@@ -236,7 +325,7 @@ app.delete('/api/skills/:id', requireAuth, async (req, res) => {
     await pool.query('DELETE FROM skills WHERE id = ?', [req.params.id]);
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -252,6 +341,7 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
   const { title, description, tags, demo_url, source_url, featured } = req.body;
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
   const isFeatured = featured === true || featured === 'true' || featured === '1' || featured === 1;
+  const projectDate = parseProjectDate(req.body.project_date);
   
   // If a file was uploaded, save its path. Otherwise, keep it null.
   const image_url = req.file ? `/uploads/${req.file.filename}` : null;
@@ -268,8 +358,8 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
     const parsedTags = typeof tags === 'string' ? JSON.parse(tags) : tags;
     
     await pool.query(
-      'INSERT INTO projects (title, slug, description, tags, demo_url, source_url, image_url, featured) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured]
+      'INSERT INTO projects (title, slug, description, tags, demo_url, source_url, image_url, featured, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))',
+      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, projectDate]
     );
 
     if (parseBoolFlag(req.body.post_to_timeline)) {
@@ -277,7 +367,7 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
         title: `Built ${title}`,
         content: description,
         category: 'project',
-        eventDate: todayIsoDate(),
+        eventDate: projectDate ? req.body.project_date : todayIsoDate(),
         tags: Array.isArray(parsedTags) ? parsedTags : [],
         imageUrl: image_url,
         linkUrl: demo_url || source_url || null
@@ -286,7 +376,7 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
 
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -295,6 +385,7 @@ app.put('/api/projects/:id', requireAuth, upload.single('image'), async (req, re
   const { title, description, tags, demo_url, source_url, existing_image_url, featured } = req.body;
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
   const isFeatured = featured === true || featured === 'true' || featured === '1' || featured === 1;
+  const projectDate = parseProjectDate(req.body.project_date);
   
   // If a new file is uploaded, use it. Otherwise, keep the existing image URL (or null if cleared).
   const image_url = req.file ? `/uploads/${req.file.filename}` : (existing_image_url || null);
@@ -309,8 +400,8 @@ app.put('/api/projects/:id', requireAuth, upload.single('image'), async (req, re
 
     const parsedTags = typeof tags === 'string' ? JSON.parse(tags) : tags;
     await pool.query(
-      'UPDATE projects SET title=?, slug=?, description=?, tags=?, demo_url=?, source_url=?, image_url=?, featured=? WHERE id=?',
-      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, req.params.id]
+      'UPDATE projects SET title=?, slug=?, description=?, tags=?, demo_url=?, source_url=?, image_url=?, featured=?, created_at=COALESCE(?, created_at) WHERE id=?',
+      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, projectDate, req.params.id]
     );
 
     if (parseBoolFlag(req.body.post_to_timeline)) {
@@ -327,7 +418,7 @@ app.put('/api/projects/:id', requireAuth, upload.single('image'), async (req, re
 
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -344,7 +435,7 @@ app.patch('/api/projects/:id/featured', requireAuth, async (req, res) => {
     await pool.query('UPDATE projects SET featured = ? WHERE id = ?', [isFeatured, req.params.id]);
     res.json({ ok: true, featured: isFeatured });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -354,7 +445,7 @@ app.delete('/api/projects/:id', requireAuth, async (req, res) => {
     await pool.query('DELETE FROM projects WHERE id = ?', [req.params.id]);
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -362,7 +453,6 @@ app.delete('/api/projects/:id', requireAuth, async (req, res) => {
 
 app.put('/api/settings', requireAuth, async (req, res) => {
   const {
-    active_theme,
     site_title,
     meta_description,
     owner_name,
@@ -379,18 +469,15 @@ app.put('/api/settings', requireAuth, async (req, res) => {
     cv_url
   } = req.body;
 
-  const theme = active_theme === 'brutalist' ? 'brutalist' : 'terminal';
-
   try {
     await pool.query(
       `UPDATE settings SET
-        active_theme = ?, site_title = ?, meta_description = ?,
+        site_title = ?, meta_description = ?,
         owner_name = ?, role_title = ?, hero_headline = ?, hero_subline = ?,
         bio = ?, university = ?, degree = ?, location = ?,
         email = ?, github_url = ?, linkedin_url = ?, cv_url = ?
        WHERE id = 1`,
       [
-        theme,
         site_title || 'Portfolio',
         meta_description || null,
         owner_name || 'Lahiru Gajaweera',
@@ -409,7 +496,7 @@ app.put('/api/settings', requireAuth, async (req, res) => {
     );
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -422,7 +509,7 @@ app.post('/api/settings/cv', requireAuth, upload.single('cv'), async (req, res) 
     await pool.query('UPDATE settings SET cv_url = ? WHERE id = 1', [cv_url]);
     res.json({ ok: true, cv_url });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -452,7 +539,7 @@ app.post('/api/certifications', requireAuth, async (req, res) => {
     }
 
     res.json({ ok: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { sendServerError(res, err); }
 });
 
 app.put('/api/certifications/:id', requireAuth, async (req, res) => {
@@ -475,14 +562,14 @@ app.put('/api/certifications/:id', requireAuth, async (req, res) => {
     }
 
     res.json({ ok: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { sendServerError(res, err); }
 });
 
 app.delete('/api/certifications/:id', requireAuth, async (req, res) => {
   try {
     await pool.query('DELETE FROM certifications WHERE id = ?', [req.params.id]);
     res.json({ ok: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { sendServerError(res, err); }
 });
 
 // --- ADMIN ACHIEVEMENTS ROUTES ---
@@ -511,7 +598,7 @@ app.post('/api/achievements', requireAuth, async (req, res) => {
     }
 
     res.json({ ok: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { sendServerError(res, err); }
 });
 
 app.put('/api/achievements/:id', requireAuth, async (req, res) => {
@@ -534,14 +621,14 @@ app.put('/api/achievements/:id', requireAuth, async (req, res) => {
     }
 
     res.json({ ok: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { sendServerError(res, err); }
 });
 
 app.delete('/api/achievements/:id', requireAuth, async (req, res) => {
   try {
     await pool.query('DELETE FROM achievements WHERE id = ?', [req.params.id]);
     res.json({ ok: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { sendServerError(res, err); }
 });
 
 // --- UPLOAD AVATAR ROUTE ---
@@ -554,7 +641,7 @@ app.post('/api/settings/avatar', requireAuth, upload.single('avatar'), async (re
     await pool.query('UPDATE settings SET avatar_url = ? WHERE id = 1', [avatar_url]);
     res.json({ ok: true, avatar_url });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -563,22 +650,12 @@ app.delete('/api/settings/avatar', requireAuth, async (_req, res) => {
     await pool.query('UPDATE settings SET avatar_url = NULL WHERE id = 1');
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.patch('/api/settings/theme', requireAuth, async (req, res) => {
-  const theme = req.body.active_theme === 'brutalist' ? 'brutalist' : 'terminal';
-  try {
-    await pool.query('UPDATE settings SET active_theme = ? WHERE id = 1', [theme]);
-    res.json({ ok: true, active_theme: theme });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
 // --- CONTACT MESSAGES ROUTES ---
-app.post('/api/messages', async (req, res) => {
+app.post('/api/messages', contactLimiter, async (req, res) => {
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
   const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
@@ -600,7 +677,7 @@ app.post('/api/messages', async (req, res) => {
     );
     res.status(201).json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -609,7 +686,7 @@ app.get('/api/messages', requireAuth, async (_req, res) => {
     const [rows] = await pool.query('SELECT * FROM messages ORDER BY created_at DESC, id DESC');
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -619,7 +696,7 @@ app.patch('/api/messages/:id/read', requireAuth, async (req, res) => {
     await pool.query('UPDATE messages SET is_read = ? WHERE id = ?', [isRead, req.params.id]);
     res.json({ ok: true, is_read: isRead });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -628,7 +705,7 @@ app.delete('/api/messages/:id', requireAuth, async (req, res) => {
     await pool.query('DELETE FROM messages WHERE id = ?', [req.params.id]);
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -638,7 +715,7 @@ app.get('/api/timeline', async (_req, res) => {
     const [rows] = await pool.query('SELECT * FROM timeline_posts ORDER BY event_date DESC, id DESC');
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -667,7 +744,7 @@ app.post('/api/timeline', requireAuth, upload.single('image'), async (req, res) 
     });
     res.status(201).json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -692,7 +769,7 @@ app.put('/api/timeline/:id', requireAuth, upload.single('image'), async (req, re
     );
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -701,10 +778,42 @@ app.delete('/api/timeline/:id', requireAuth, async (req, res) => {
     await pool.query('DELETE FROM timeline_posts WHERE id = ?', [req.params.id]);
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
+// --- ERROR HANDLER ---
+// Express 5 forwards rejected async handlers here, so a failed query no longer stops the server
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: `File is too large. Maximum size is ${MAX_UPLOAD_MB} MB.` });
+  }
+  if (err instanceof multer.MulterError) return res.status(400).json({ error: 'Invalid file upload.' });
+  if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+  sendServerError(res, err);
+});
+
+// --- FIRST ADMIN ACCOUNT ---
+// Created from ADMIN_EMAIL and ADMIN_PASSWORD only when the users table is empty
+const createFirstAdmin = async () => {
+  const [rows] = await pool.query('SELECT COUNT(*) AS cnt FROM users');
+  if (rows[0].cnt > 0) return;
+
+  const email = process.env.ADMIN_EMAIL?.trim();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password || password.length < 8) {
+    console.warn('No admin account. Set ADMIN_EMAIL and ADMIN_PASSWORD (8+ characters) in .env, then restart.');
+    return;
+  }
+  await pool.query('INSERT INTO users (email, password_hash) VALUES (?, ?)', [email, await bcrypt.hash(password, 10)]);
+  console.log('Admin account created.');
+};
+
 // --- START SERVER ---
 const port = Number(process.env.PORT || 8000);
-app.listen(port, () => console.log(`API listening on :${port}`));
+app.listen(port, (err) => {
+  if (err) throw err;
+  console.log(`API listening on :${port}`);
+  createFirstAdmin().catch((e) => console.error('Could not check the admin account:', e.message));
+});

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getProjects } from '../../api';
+import { adminFetch, getProjects } from '../../api';
+import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, resolveMediaUrl } from '../../utils/site';
+import { API_URL, resolveMediaUrl, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
 export default function ManageProjects() {
@@ -19,6 +20,8 @@ export default function ManageProjects() {
   const [tags, setTags] = useState('');
   const [demoUrl, setDemoUrl] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
+  const [projectDate, setProjectDate] = useState('');
+  const [initialDate, setInitialDate] = useState('');
   const [featured, setFeatured] = useState(false);
   const [postToTimeline, setPostToTimeline] = useState(true);
   const [imageFile, setImageFile] = useState(null);
@@ -38,15 +41,6 @@ export default function ManageProjects() {
   useEffect(() => {
     loadProjects();
   }, []);
-
-  useEffect(() => {
-    if (!isEditing) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') resetForm();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isEditing]);
 
   const previewUrl = useMemo(() => {
     if (imageFile) return URL.createObjectURL(imageFile);
@@ -85,6 +79,8 @@ export default function ManageProjects() {
     setTags('');
     setDemoUrl('');
     setSourceUrl('');
+    setProjectDate(toDateInput(new Date()));
+    setInitialDate(toDateInput(new Date()));
     setFeatured(false);
     setPostToTimeline(true);
     setImageFile(null);
@@ -99,6 +95,8 @@ export default function ManageProjects() {
     setTags(Array.isArray(p.tags) ? p.tags.join(', ') : '');
     setDemoUrl(p.demo_url || '');
     setSourceUrl(p.source_url || '');
+    setProjectDate(toDateInput(p.created_at));
+    setInitialDate(toDateInput(p.created_at));
     setFeatured(Boolean(p.featured));
     setPostToTimeline(false);
     setExistingImageUrl(p.image_url || '');
@@ -115,10 +113,9 @@ export default function ManageProjects() {
       return;
     }
 
-    const res = await fetch(`${API_URL}/api/projects/${p.id}/featured`, {
+    const res = await adminFetch(`${API_URL}/api/projects/${p.id}/featured`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({ featured: nextFeatured })
     });
 
@@ -148,6 +145,8 @@ export default function ManageProjects() {
     formData.append('tags', JSON.stringify(tagsArray)); // Send as JSON string
     formData.append('demo_url', demoUrl);
     formData.append('source_url', sourceUrl);
+    // Sent only when changed, so an untouched project keeps its exact original time
+    if (projectDate && projectDate !== initialDate) formData.append('project_date', projectDate);
     formData.append('featured', featured ? 'true' : 'false');
     formData.append('post_to_timeline', postToTimeline ? 'true' : 'false');
     formData.append('existing_image_url', existingImageUrl);
@@ -160,9 +159,8 @@ export default function ManageProjects() {
     const url = editId ? `${API_URL}/api/projects/${editId}` : `${API_URL}/api/projects`;
 
     try {
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
-        credentials: 'include',
         body: formData // Don't set Content-Type header, browser does it automatically
       });
 
@@ -189,7 +187,7 @@ export default function ManageProjects() {
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this project?')) return;
     setStatus({ type: '', text: '' });
-    const res = await fetch(`${API_URL}/api/projects/${id}`, { method: 'DELETE', credentials: 'include' });
+    const res = await adminFetch(`${API_URL}/api/projects/${id}`, { method: 'DELETE' });
     if (res.ok) {
       if (editId === id) resetForm();
       await loadProjects();
@@ -223,197 +221,188 @@ export default function ManageProjects() {
         </button>
       </div>
 
-      <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
+      {!isEditing && (
+        <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
+      )}
 
-      {isEditing ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
-          onClick={resetForm}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="project-modal-title"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl bg-card border border-border rounded-xl shadow-2xl max-h-[90vh] overflow-y-auto"
-          >
-            {/* Modal Header */}
-            <div className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm flex items-center justify-between gap-3 px-6 py-4 border-b border-border">
-              <div>
-                <h3 id="project-modal-title" className="text-lg font-bold text-green">
-                  {editId ? 'Edit Project' : 'Create New Project'}
-                </h3>
-                <p className="text-[11px] text-muted mt-0.5">
-                  Fill in the project details below. Press Esc or ✕ to close.
-                </p>
+      <AdminModal
+        open={isEditing}
+        onClose={resetForm}
+        status={status}
+        maxWidth="max-w-3xl"
+        title={editId ? 'Edit Project' : 'Create New Project'}
+        subtitle="Fill in the project details below. Press Esc or ✕ to close."
+      >
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {/* Row 1: Title + Tags */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+                Project Title <span className="text-red">*</span>
+              </label>
+              <input
+                required
+                placeholder="e.g., Inventory System"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+                Tags (comma separated)
+              </label>
+              <input
+                placeholder="React, Node.js, MySQL"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+              />
+            </div>
+          </div>
+
+          {/* Row 2: Description */}
+          <div>
+            <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+              Description <span className="text-red">*</span>
+            </label>
+            <textarea
+              required
+              rows={3}
+              placeholder="Briefly describe what this project does and what problem it solves..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent resize-y"
+            />
+          </div>
+
+          {/* Row 3: Demo URL + Source URL */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+                Live Demo URL
+              </label>
+              <input
+                placeholder="https://demo.example.com"
+                value={demoUrl}
+                onChange={(e) => setDemoUrl(e.target.value)}
+                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+                Source Code URL
+              </label>
+              <input
+                placeholder="https://github.com/..."
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+              />
+            </div>
+          </div>
+
+          {/* Project date */}
+          <div className="sm:w-1/2 sm:pr-2">
+            <label htmlFor="project-date" className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+              Project Date
+            </label>
+            <input
+              id="project-date"
+              type="date"
+              required
+              value={projectDate}
+              onChange={(e) => setProjectDate(e.target.value)}
+              className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text focus:outline-none focus:border-accent"
+            />
+            <p className="text-[11px] text-muted mt-1">Shown on the site and used to sort projects.</p>
+          </div>
+
+          {/* Row 4: Screenshot Upload + Favourite Toggle */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+            <div className="border border-border p-3.5 rounded-lg bg-surface flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] text-muted uppercase tracking-wider">
+                  Project Screenshot
+                </label>
+                {previewUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImageFile(null);
+                      setExistingImageUrl('');
+                    }}
+                    className="text-[11px] text-red hover:underline"
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
+
+              {previewUrl && (
+                <img
+                  src={previewUrl}
+                  alt="Project preview"
+                  className="w-full h-24 object-cover rounded border border-border"
+                />
+              )}
+
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+                className="w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-accent file:text-bg hover:file:bg-[#67E8F9] cursor-pointer"
+              />
+            </div>
+
+            <label className="border border-border p-3.5 rounded-lg bg-surface flex items-center gap-3 cursor-pointer hover:border-accent/50 transition-colors">
+              <input
+                type="checkbox"
+                checked={featured}
+                onChange={(e) => setFeatured(e.target.checked)}
+                className="w-4 h-4 accent-[#22D3EE] shrink-0"
+              />
+              <div className="min-w-0">
+                <span className="block text-sm font-semibold text-text">
+                  Mark as Favourite
+                </span>
+                <span className="block text-[11px] text-muted">
+                  Show on Home ({favouriteCount}/3 selected)
+                </span>
+              </div>
+            </label>
+          </div>
+
+          {/* Modal Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
+            <label className="flex items-center gap-2 cursor-pointer text-xs text-muted hover:text-text">
+              <input
+                type="checkbox"
+                checked={postToTimeline}
+                onChange={(e) => setPostToTimeline(e.target.checked)}
+                className="w-4 h-4 accent-[#22D3EE]"
+              />
+              <span>Also post to Journey Timeline</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={resetForm}
-                aria-label="Close modal"
-                className="px-2.5 py-1 rounded border border-border text-xs text-muted hover:text-text hover:border-accent transition-colors"
+                className="px-4 py-2 rounded-lg border border-border text-sm text-muted hover:text-text hover:border-accent/50 transition-colors"
               >
-                ✕
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="bg-accent text-bg font-bold px-6 py-2 rounded-lg text-sm hover:opacity-90 disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : editId ? 'Update Project' : 'Save Project'}
               </button>
             </div>
-
-            {/* Compact 2-Column Form */}
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              {/* Row 1: Title + Tags */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                    Project Title <span className="text-red">*</span>
-                  </label>
-                  <input
-                    required
-                    placeholder="e.g., Inventory System"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                    Tags (comma separated)
-                  </label>
-                  <input
-                    placeholder="React, Node.js, MySQL"
-                    value={tags}
-                    onChange={(e) => setTags(e.target.value)}
-                    className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-                  />
-                </div>
-              </div>
-
-              {/* Row 2: Description */}
-              <div>
-                <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                  Description <span className="text-red">*</span>
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="Briefly describe what this project does and what problem it solves..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent resize-y"
-                />
-              </div>
-
-              {/* Row 3: Demo URL + Source URL */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                    Live Demo URL
-                  </label>
-                  <input
-                    placeholder="https://demo.example.com"
-                    value={demoUrl}
-                    onChange={(e) => setDemoUrl(e.target.value)}
-                    className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                    Source Code URL
-                  </label>
-                  <input
-                    placeholder="https://github.com/..."
-                    value={sourceUrl}
-                    onChange={(e) => setSourceUrl(e.target.value)}
-                    className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-                  />
-                </div>
-              </div>
-
-              {/* Row 4: Screenshot Upload + Favourite Toggle */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
-                <div className="border border-border p-3.5 rounded-lg bg-surface flex flex-col justify-between gap-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[11px] text-muted uppercase tracking-wider">
-                      Project Screenshot
-                    </label>
-                    {previewUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setImageFile(null);
-                          setExistingImageUrl('');
-                        }}
-                        className="text-[11px] text-red hover:underline"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-
-                  {previewUrl && (
-                    <img
-                      src={previewUrl}
-                      alt="Project preview"
-                      className="w-full h-24 object-cover rounded border border-border"
-                    />
-                  )}
-
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => setImageFile(e.target.files?.[0] || null)}
-                    className="w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-accent file:text-bg hover:file:bg-[#67E8F9] cursor-pointer"
-                  />
-                </div>
-
-                <label className="border border-border p-3.5 rounded-lg bg-surface flex items-center gap-3 cursor-pointer hover:border-accent/50 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={featured}
-                    onChange={(e) => setFeatured(e.target.checked)}
-                    className="w-4 h-4 accent-[#22D3EE] shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <span className="block text-sm font-semibold text-text">
-                      Mark as Favourite
-                    </span>
-                    <span className="block text-[11px] text-muted">
-                      Show on Home ({favouriteCount}/3 selected)
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              {/* Modal Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-muted hover:text-text">
-                  <input
-                    type="checkbox"
-                    checked={postToTimeline}
-                    onChange={(e) => setPostToTimeline(e.target.checked)}
-                    className="w-4 h-4 accent-[#22D3EE]"
-                  />
-                  <span>Also post to Journey Timeline</span>
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={resetForm}
-                    className="px-4 py-2 rounded-lg border border-border text-sm text-muted hover:text-text hover:border-accent/50 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="bg-accent text-bg font-bold px-6 py-2 rounded-lg text-sm hover:opacity-90 disabled:opacity-60"
-                  >
-                    {saving ? 'Saving...' : editId ? 'Update Project' : 'Save Project'}
-                  </button>
-                </div>
-              </div>
-            </form>
           </div>
-        </div>
-      ) : null}
+        </form>
+      </AdminModal>
 
       {/* Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -484,7 +473,7 @@ export default function ManageProjects() {
                               title: `Built ${p.title}`,
                               content: p.description,
                               category: 'project',
-                              eventDate: p.created_at ? String(p.created_at).slice(0, 10) : '',
+                              eventDate: toDateInput(p.created_at),
                               tags: Array.isArray(p.tags) ? p.tags : [],
                               existingImageUrl: p.image_url || '',
                               linkUrl: p.demo_url || p.source_url || ''

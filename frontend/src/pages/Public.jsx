@@ -13,16 +13,6 @@ import Achievements from '../components/Achievements';
 import Contact from '../components/Contact';
 import Footer from '../components/Footer';
 
-import BrutalistNavbar from '../components/brutalist/BrutalistNavbar';
-import BrutalistHero from '../components/brutalist/BrutalistHero';
-import BrutalistSkills from '../components/brutalist/BrutalistSkills';
-import BrutalistProjects from '../components/brutalist/BrutalistProjects';
-import BrutalistTimeline from '../components/brutalist/BrutalistTimeline';
-import BrutalistCertifications from '../components/brutalist/BrutalistCertifications';
-import BrutalistAchievements from '../components/brutalist/BrutalistAchievements';
-import BrutalistContact from '../components/brutalist/BrutalistContact';
-import BrutalistFooter from '../components/brutalist/BrutalistFooter';
-
 export default function Public() {
   const [data, setData] = useState({
     settings: null,
@@ -86,24 +76,6 @@ export default function Public() {
             $ ./retry
           </button>
         </div>
-      </div>
-    );
-  }
-
-  if (data.settings?.active_theme === 'brutalist') {
-    return (
-      <div className="min-h-screen bg-[#F5F0E6] flex flex-col">
-        <BrutalistNavbar settings={data.settings} />
-        <main className="flex-1">
-          <BrutalistHero settings={data.settings} />
-          <BrutalistSkills skills={data.skills} />
-          <BrutalistProjects projects={data.projects} />
-          <BrutalistTimeline posts={data.timeline} />
-          <BrutalistCertifications certifications={data.certifications} />
-          <BrutalistAchievements achievements={data.achievements} />
-          <BrutalistContact settings={data.settings} />
-        </main>
-        <BrutalistFooter settings={data.settings} />
       </div>
     );
   }

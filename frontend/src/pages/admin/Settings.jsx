@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getSettings } from '../../api';
+import { adminFetch, getSettings } from '../../api';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -37,10 +37,9 @@ export default function Settings() {
     setStatus({ type: '', text: '' });
 
     try {
-      const res = await fetch(`${API_URL}/api/settings`, {
+      const res = await adminFetch(`${API_URL}/api/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify(settings)
       });
       const data = await res.json().catch(() => ({}));
@@ -67,9 +66,8 @@ export default function Settings() {
     formData.append('cv', file);
 
     try {
-      const res = await fetch(`${API_URL}/api/settings/cv`, {
+      const res = await adminFetch(`${API_URL}/api/settings/cv`, {
         method: 'POST',
-        credentials: 'include',
         body: formData
       });
       const data = await res.json().catch(() => ({}));
@@ -104,39 +102,26 @@ export default function Settings() {
         <div>
           <h2 className="text-2xl font-bold text-accent">Site Settings</h2>
           <p className="text-xs text-muted mt-1">
-            Configure your active theme, profile details, social links, and CV.
+            Configure your profile details, social links, and CV.
           </p>
         </div>
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
-        {/* Theme & Metadata */}
+        {/* Site Metadata */}
         <div className="bg-card border border-border rounded-xl p-6 space-y-4">
           <h3 className="text-base font-bold text-green border-b border-border pb-3">
-            Theme &amp; Metadata
+            Site Metadata
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className={labelClass}>Active Theme</label>
-              <select
-                value={settings.active_theme || 'terminal'}
-                onChange={(e) => updateField('active_theme', e.target.value)}
-                className={inputClass}
-              >
-                <option value="terminal">Terminal</option>
-                <option value="brutalist">Brutalist</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelClass}>Site Title (Browser Tab)</label>
-              <input
-                required
-                value={settings.site_title || ''}
-                onChange={(e) => updateField('site_title', e.target.value)}
-                placeholder="Lahiru Gajaweera — Software Developer"
-                className={inputClass}
-              />
-            </div>
+          <div>
+            <label className={labelClass}>Site Title (Browser Tab)</label>
+            <input
+              required
+              value={settings.site_title || ''}
+              onChange={(e) => updateField('site_title', e.target.value)}
+              placeholder="Lahiru Gajaweera — Software Developer"
+              className={inputClass}
+            />
           </div>
           <div>
             <label className={labelClass}>Meta Description</label>
@@ -361,10 +346,9 @@ export default function Settings() {
           }
           setSavingAccount(true);
           try {
-            const res = await fetch(`${API_URL}/api/account`, {
+            const res = await adminFetch(`${API_URL}/api/account`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              credentials: 'include',
               body: JSON.stringify({
                 current_password: currentPassword,
                 new_email: accountEmail,

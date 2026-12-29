@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getCertifications } from '../../api';
+import { adminFetch, getCertifications } from '../../api';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, hasValidUrl } from '../../utils/site';
+import { API_URL, hasValidUrl, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
 export default function ManageCertifications() {
@@ -59,7 +59,7 @@ export default function ManageCertifications() {
     setEditId(cert.id);
     setTitle(cert.title || '');
     setIssuer(cert.issuer || '');
-    setDate(cert.date_earned ? String(cert.date_earned).slice(0, 10) : '');
+    setDate(toDateInput(cert.date_earned));
     setUrl(cert.credential_url || '');
     setPostToTimeline(false);
     setStatus({ type: '', text: '' });
@@ -74,10 +74,9 @@ export default function ManageCertifications() {
     const endpoint = editId ? `${API_URL}/api/certifications/${editId}` : `${API_URL}/api/certifications`;
 
     try {
-      const res = await fetch(endpoint, {
+      const res = await adminFetch(endpoint, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           title,
           issuer,
@@ -110,7 +109,7 @@ export default function ManageCertifications() {
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this certification?')) return;
     setStatus({ type: '', text: '' });
-    const res = await fetch(`${API_URL}/api/certifications/${id}`, { method: 'DELETE', credentials: 'include' });
+    const res = await adminFetch(`${API_URL}/api/certifications/${id}`, { method: 'DELETE' });
     if (res.ok) {
       if (editId === id) closeModal();
       await loadCerts();
@@ -149,12 +148,15 @@ export default function ManageCertifications() {
         </button>
       </div>
 
-      <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
+      {!isModalOpen && (
+        <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
+      )}
 
       {/* Centered Add / Edit Modal */}
       <AdminModal
         open={isModalOpen}
         onClose={closeModal}
+        status={status}
         title={editId ? 'Edit Certification' : 'Add Certification'}
         subtitle="Enter credential details below. Press Esc or ✕ to close."
       >
@@ -307,7 +309,7 @@ export default function ManageCertifications() {
                               title: `Earned ${c.title}`,
                               content: `Completed certification from ${c.issuer}.`,
                               category: 'certification',
-                              eventDate: c.date_earned ? String(c.date_earned).slice(0, 10) : '',
+                              eventDate: toDateInput(c.date_earned),
                               tags: [c.issuer],
                               linkUrl: c.credential_url || ''
                             });
