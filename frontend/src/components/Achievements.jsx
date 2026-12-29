@@ -1,7 +1,9 @@
+import { formatDate, hasValidUrl } from '../utils/site';
+
 export default function Achievements({ achievements }) {
   if (!achievements || achievements.length === 0) return null;
   return (
-    <section id="achievements" className="py-14 md:py-20 border-t border-border">
+    <section id="achievements" className="py-12 md:py-16 border-t border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-muted text-[12px] mb-2"><span className="text-green">&gt;</span> achievements --list</div>
         <div className="flex items-baseline gap-3 mb-8 md:mb-10">
@@ -14,11 +16,11 @@ export default function Achievements({ achievements }) {
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1 sm:gap-4 mb-2">
                 <h3 className="text-lg font-bold text-text">{item.title}</h3>
                 <span className="text-[12px] text-accent whitespace-nowrap shrink-0">
-                  {item.date_earned ? new Date(item.date_earned).toLocaleDateString() : ''}
+                  {item.date_earned ? formatDate(item.date_earned) : ''}
                 </span>
               </div>
               <p className="text-[13px] text-muted mb-2">{item.description}</p>
-              {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="text-[12px] text-accent hover:underline">[ View Link ↗ ]</a>}
+              {hasValidUrl(item.url) && <a href={item.url} target="_blank" rel="noreferrer" className="text-[12px] text-accent hover:underline">[ View Link ↗ ]</a>}
             </div>
           ))}
         </div>

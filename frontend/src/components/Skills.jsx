@@ -8,7 +8,7 @@ export default function Skills({ skills }) {
   }, {});
 
   return (
-    <section id="skills" className="py-14 md:py-20 border-t border-border">
+    <section id="skills" className="py-12 md:py-16 border-t border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-muted text-[12px] mb-2"><span className="text-green">&gt;</span> skills --list</div>
         <div className="flex items-baseline gap-3 mb-8 md:mb-10">

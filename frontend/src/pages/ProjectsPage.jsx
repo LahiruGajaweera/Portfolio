@@ -164,13 +164,13 @@ export default function ProjectsPage() {
             {sortedProjects.map((project) => (
               <article
                 key={project.id}
-                className="relative bg-surface border border-border rounded-lg overflow-hidden hover:border-accent/50 transition-colors"
+                className="relative bg-surface border border-border rounded-lg hover:border-accent/50 transition-colors"
               >
                 {/* Timeline dot on desktop */}
-                <span className="hidden md:block absolute -left-[37px] top-6 w-3 h-3 rounded-full bg-accent border-2 border-bg shadow-[0_0_10px_rgba(34,211,238,0.6)]" />
+                <span className="hidden md:block absolute -left-[39px] top-5 w-3 h-3 rounded-full bg-accent border-2 border-bg shadow-[0_0_10px_rgba(34,211,238,0.6)]" />
 
                 {/* Terminal Title Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border bg-[#0F1A2E]/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border rounded-t-lg bg-[#0F1A2E]/80">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-2.5 h-2.5 rounded-full bg-red shrink-0" />
                     <div className="w-2.5 h-2.5 rounded-full bg-yellow shrink-0" />
@@ -192,7 +192,7 @@ export default function ProjectsPage() {
                 </div>
 
                 {/* Body */}
-                <div className="flex flex-col sm:flex-row">
+                <div className="flex flex-col sm:flex-row rounded-b-lg overflow-hidden">
                   {resolveMediaUrl(project.image_url) && (
                     <Link to={`/projects/${project.slug}`} className="block border-b sm:border-b-0 sm:border-r border-border shrink-0 overflow-hidden">
                       <img

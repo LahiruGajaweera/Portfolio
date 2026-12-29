@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { adminFetch, getAchievements } from '../../api';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, hasValidUrl, toDateInput } from '../../utils/site';
+import { API_URL, formatDate, hasValidUrl, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
 export default function ManageAchievements() {
@@ -88,7 +88,8 @@ export default function ManageAchievements() {
 
       if (res.ok) {
         const wasEdit = Boolean(editId);
-        const alsoPosted = postToTimeline;
+        const saved = await res.json().catch(() => ({}));
+        const alsoPosted = saved.timeline_posted;
         closeModal();
         await loadItems();
         setStatus({
@@ -120,7 +121,7 @@ export default function ManageAchievements() {
       if (res.ok) {
         setStatus({ type: 'success', text: `Posted "${item.title}" to Timeline!` });
       } else {
-        setStatus({ type: 'error', text: 'Failed to post achievement to Timeline.' });
+        setStatus({ type: 'error', text: res.error || 'Failed to post achievement to Timeline.' });
       }
     } catch {
       setStatus({ type: 'error', text: 'Network error while posting to Timeline.' });
@@ -155,7 +156,7 @@ export default function ManageAchievements() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-accent">Manage Achievements</h2>
+          <h2 className="text-2xl font-bold text-accent">Achievements</h2>
           <p className="text-xs text-muted mt-1">
             Total achievements: <span className="text-green font-bold">{items.length}</span>
           </p>
@@ -276,9 +277,11 @@ export default function ManageAchievements() {
           placeholder="Search achievements by title or description..."
           className="w-full sm:max-w-sm bg-card border border-border rounded-lg px-3.5 py-2 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-accent"
         />
-        <span className="text-xs text-muted">
-          Showing {filteredItems.length} of {items.length}
-        </span>
+        {search && (
+          <span className="text-xs text-muted">
+            Showing {filteredItems.length} of {items.length}
+          </span>
+        )}
       </div>
 
       {/* Table */}
@@ -287,8 +290,8 @@ export default function ManageAchievements() {
           <p className="p-8 text-center text-muted text-sm">Loading achievements...</p>
         ) : (
           <>
-            <table className="w-full text-left text-sm min-w-[640px]">
-              <thead className="bg-surface border-b border-border text-muted">
+            <table className="block lg:table w-full text-left text-sm lg:min-w-[640px]">
+              <thead className="hidden lg:table-header-group bg-surface border-b border-border text-muted">
                 <tr>
                   <th className="p-4 font-normal">Title</th>
                   <th className="p-4 font-normal">Date</th>
@@ -296,17 +299,17 @@ export default function ManageAchievements() {
                   <th className="p-4 font-normal text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="block lg:table-row-group">
                 {filteredItems.map((item) => (
-                  <tr key={item.id} className="border-b border-border last:border-0 hover:bg-surface/50">
-                    <td className="p-4">
+                  <tr key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 lg:p-0 lg:table-row border-b border-border last:border-0 hover:bg-surface/50">
+                    <td className="w-full lg:w-auto lg:table-cell lg:p-4">
                       <div className="font-bold">{item.title}</div>
                       <div className="text-xs text-muted line-clamp-1 mt-0.5">{item.description}</div>
                     </td>
-                    <td className="p-4 text-muted whitespace-nowrap">
-                      {item.date_earned ? new Date(item.date_earned).toLocaleDateString() : 'N/A'}
+                    <td className="lg:table-cell lg:p-4 text-muted whitespace-nowrap">
+                      {formatDate(item.date_earned)}
                     </td>
-                    <td className="p-4 text-xs">
+                    <td className="lg:table-cell lg:p-4 text-xs">
                       {hasValidUrl(item.url) ? (
                         <a
                           href={item.url}
@@ -317,11 +320,11 @@ export default function ManageAchievements() {
                           View ↗
                         </a>
                       ) : (
-                        <span className="text-muted">—</span>
+                        <span className="hidden lg:inline text-muted">—</span>
                       )}
                     </td>
-                    <td className="p-4 text-right">
-                      <div className="flex justify-end gap-3 whitespace-nowrap">
+                    <td className="w-full lg:w-auto lg:table-cell lg:p-4 lg:text-right">
+                      <div className="flex lg:justify-end gap-5 lg:gap-3 pt-2 lg:pt-0 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => handlePostToTimeline(item)}

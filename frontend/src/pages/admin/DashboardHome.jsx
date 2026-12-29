@@ -11,7 +11,7 @@ import {
   getMessages
 } from '../../api';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, formatDate, resolveMediaUrl } from '../../utils/site';
+import { API_URL, formatDate, hasValidUrl, resolveMediaUrl } from '../../utils/site';
 import { getTimelineCategoryMeta } from '../../utils/timeline';
 
 export default function DashboardHome() {
@@ -25,7 +25,7 @@ export default function DashboardHome() {
     timeline: 0,
     unreadMessages: 0
   });
-  const [recentProjects, setRecentProjects] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [recentTimeline, setRecentTimeline] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState({ type: '', text: '' });
@@ -54,7 +54,7 @@ export default function DashboardHome() {
           ? messagesData.filter((m) => !Boolean(m.is_read)).length
           : 0
       });
-      setRecentProjects(Array.isArray(projectsData) ? projectsData.slice(0, 3) : []);
+      setProjects(Array.isArray(projectsData) ? projectsData : []);
       setRecentTimeline(Array.isArray(timelineData) ? timelineData.slice(0, 4) : []);
     } catch (err) {
       console.error(err);
@@ -167,12 +167,35 @@ export default function DashboardHome() {
     }
   ];
 
+  // Values from schema.sql that visitors should not see
+  const isReal = (value) => hasValidUrl(value) && !/example\.com|yourusername/i.test(value);
   const checklist = [
-    { label: 'Profile avatar uploaded', done: Boolean(settings.avatar_url) },
-    { label: 'Role & headline configured', done: Boolean(settings.role_title && settings.hero_subline) },
-    { label: 'At least 1 project published', done: stats.projects > 0 },
-    { label: 'Certifications or achievements added', done: stats.certifications + stats.achievements > 0 }
+    { label: 'Profile photo', done: Boolean(settings.avatar_url) },
+    { label: 'Bio', done: Boolean(settings.bio), route: '/admin/settings' },
+    { label: 'CV', done: hasValidUrl(settings.cv_url), route: '/admin/settings' },
+    {
+      label: 'Real email, GitHub and LinkedIn',
+      done: isReal(settings.email) && isReal(settings.github_url) && isReal(settings.linkedin_url),
+      route: '/admin/settings'
+    },
+    {
+      label: 'Every project has a screenshot',
+      done: projects.length > 0 && projects.every((p) => hasValidUrl(p.image_url)),
+      route: '/admin/projects'
+    },
+    {
+      label: 'Every project has a demo or source link',
+      done: projects.length > 0 && projects.every((p) => isReal(p.demo_url) || isReal(p.source_url)),
+      route: '/admin/projects'
+    },
+    {
+      label: 'A certification or achievement',
+      done: stats.certifications + stats.achievements > 0,
+      route: '/admin/certifications'
+    },
+    { label: 'A timeline post', done: stats.timeline > 0, route: '/admin/timeline' }
   ];
+  const recentProjects = projects.slice(0, 3);
   const completedCount = checklist.filter((c) => c.done).length;
   const completionPct = Math.round((completedCount / checklist.length) * 100);
 
@@ -184,7 +207,7 @@ export default function DashboardHome() {
           <div className="text-xs text-muted mb-1">
             <span className="text-green">$</span> whoami --verbose
           </div>
-          <h2 className="text-2xl font-bold text-text tracking-tight">Profile Overview</h2>
+          <h2 className="text-2xl font-bold text-accent">Overview</h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -197,6 +220,13 @@ export default function DashboardHome() {
             }`}
           >
             Inbox: {stats.unreadMessages} unread
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/admin/timeline', { state: { compose: true } })}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-accent text-bg hover:opacity-90 transition-opacity whitespace-nowrap"
+          >
+            + New Post
           </button>
           <button
             onClick={() => navigate('/')}
@@ -213,7 +243,7 @@ export default function DashboardHome() {
       <div className="bg-card border border-border rounded-2xl shadow-xl overflow-hidden">
         {/* Visual Cover Banner */}
         <div
-          className="h-44 sm:h-48 w-full relative border-b border-border overflow-hidden"
+          className="h-28 sm:h-32 w-full relative border-b border-border overflow-hidden"
           style={{
             background:
               'radial-gradient(circle at 80% 20%, rgba(34, 211, 238, 0.22), transparent 45%), radial-gradient(circle at 20% 80%, rgba(74, 222, 128, 0.14), transparent 45%), linear-gradient(135deg, #09101D 0%, #111E34 60%, #162642 100%)'
@@ -239,18 +269,14 @@ export default function DashboardHome() {
                 ~/{(settings.owner_name || 'portfolio').toLowerCase().replace(/\s+/g, '-')}
               </span>
             </div>
-
-            <div className="hidden sm:block text-[11px] text-accent/80 bg-bg/60 border border-accent/20 px-3 py-1 rounded-full whitespace-nowrap shrink-0">
-              CMS v1.0 • MySQL Connected
-            </div>
           </div>
         </div>
 
         {/* Profile Body — In-flow layout so avatar never overlaps text */}
         <div className="px-6 sm:px-8 pb-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-14 relative z-20 mb-6">
-            {/* Avatar + Upload Trigger */}
-            <div className="relative w-28 h-28 sm:w-32 sm:h-32 shrink-0 group">
+            {/* Avatar */}
+            <div className="relative w-28 h-28 sm:w-32 sm:h-32 shrink-0">
               <div className="w-full h-full rounded-2xl border-4 border-card bg-surface overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.45)] ring-1 ring-accent/40">
                 {settings.avatar_url ? (
                   <img
@@ -264,50 +290,12 @@ export default function DashboardHome() {
                   </div>
                 )}
               </div>
-
-              {/* Hover Overlay */}
-              <label
-                title="Upload profile photo"
-                className="absolute inset-0 rounded-2xl bg-bg/75 backdrop-blur-[2px] flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity"
-              >
-                <svg className="w-6 h-6 text-accent mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                <span className="text-[11px] font-bold text-text">
-                  {uploading ? 'Uploading...' : 'Change Photo'}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleAvatarUpload}
-                  disabled={uploading}
-                />
-              </label>
-
-              {/* Corner camera badge so upload is always discoverable */}
-              <label
-                title="Upload profile photo"
-                className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-accent text-bg flex items-center justify-center shadow-lg cursor-pointer hover:scale-105 transition-transform border-2 border-card"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleAvatarUpload}
-                  disabled={uploading}
-                />
-              </label>
             </div>
 
             {/* Action Buttons */}
             <div className="flex flex-wrap gap-2.5 sm:gap-3 pt-2 sm:pt-0">
               <label className="px-4 py-2 rounded-lg text-xs font-bold bg-surface border border-border text-text hover:border-accent hover:text-accent transition-colors cursor-pointer whitespace-nowrap">
-                {uploading ? 'Uploading...' : 'Upload Avatar'}
+                {uploading ? 'Uploading...' : settings.avatar_url ? 'Change Photo' : 'Upload Photo'}
                 <input
                   type="file"
                   accept="image/*"
@@ -322,14 +310,14 @@ export default function DashboardHome() {
                   onClick={handleRemoveAvatar}
                   className="px-4 py-2 rounded-lg text-xs font-bold bg-surface border border-border text-red hover:border-red transition-colors whitespace-nowrap"
                 >
-                  Remove Avatar
+                  Remove Photo
                 </button>
               )}
               <button
                 onClick={() => navigate('/admin/settings')}
                 className="px-4 py-2 rounded-lg text-xs font-bold bg-accent text-bg hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                Edit Profile Settings
+                Edit Profile
               </button>
             </div>
           </div>
@@ -420,6 +408,16 @@ export default function DashboardHome() {
                   {item.done ? '✓' : '·'}
                 </span>
                 <span className={item.done ? 'text-text' : 'text-muted'}>{item.label}</span>
+                {!item.done && item.route && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(item.route)}
+                    aria-label={`Add: ${item.label}`}
+                    className="ml-auto text-accent hover:underline"
+                  >
+                    Add →
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -486,14 +484,14 @@ export default function DashboardHome() {
               onClick={() => navigate('/admin/certifications')}
               className="p-2.5 rounded-lg bg-surface border border-border text-xs text-left hover:border-accent/50 transition-colors"
             >
-              <span className="text-yellow font-bold block">+ Certifications</span>
+              <span className="text-yellow font-bold block">+ Certs</span>
               <span className="text-muted text-[11px]">{stats.certifications} saved</span>
             </button>
             <button
               onClick={() => navigate('/admin/achievements')}
               className="p-2.5 rounded-lg bg-surface border border-border text-xs text-left hover:border-accent/50 transition-colors"
             >
-              <span className="text-green font-bold block">+ Achievements</span>
+              <span className="text-green font-bold block">+ Awards</span>
               <span className="text-muted text-[11px]">{stats.achievements} saved</span>
             </button>
           </div>

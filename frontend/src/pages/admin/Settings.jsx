@@ -100,7 +100,7 @@ export default function Settings() {
     <div className="w-full pb-10">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
-          <h2 className="text-2xl font-bold text-accent">Site Settings</h2>
+          <h2 className="text-2xl font-bold text-accent">Settings</h2>
           <p className="text-xs text-muted mt-1">
             Configure your profile details, social links, and CV.
           </p>
@@ -181,7 +181,7 @@ export default function Settings() {
           </div>
 
           <div>
-            <label className={labelClass}>Bio (Admin Overview &amp; About)</label>
+            <label className={labelClass}>Bio (shown in About)</label>
             <textarea
               value={settings.bio || ''}
               onChange={(e) => updateField('bio', e.target.value)}
@@ -196,7 +196,7 @@ export default function Settings() {
           <h3 className="text-base font-bold text-green border-b border-border pb-3">
             Education &amp; Location
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <label className={labelClass}>University</label>
               <input
@@ -232,7 +232,7 @@ export default function Settings() {
           <h3 className="text-base font-bold text-green border-b border-border pb-3">
             Contact &amp; Social Links
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <label className={labelClass}>Public Email</label>
               <input
@@ -285,7 +285,7 @@ export default function Settings() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
             <div>
-              <label className={labelClass}>CV URL (or upload PDF below)</label>
+              <label className={labelClass}>CV URL (or upload a PDF)</label>
               <input
                 value={settings.cv_url || ''}
                 onChange={(e) => updateField('cv_url', e.target.value)}
@@ -309,22 +309,8 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* Status & Submit */}
-        {status.text && (
-          <div
-            role="status"
-            className={`text-xs px-4 py-3 rounded-lg border ${
-              status.type === 'success'
-                ? 'bg-green/10 border-green/40 text-green'
-                : 'bg-red/10 border-red/40 text-red'
-            }`}
-          >
-            {status.type === 'success' ? '✓ ' : '✗ '}
-            {status.text}
-          </div>
-        )}
-
-        <div className="flex items-center gap-4">
+        {/* Status & Submit: stays in view while scrolling the form */}
+        <div className="sticky bottom-0 z-10 bg-bg/95 backdrop-blur-sm border-t border-border py-3 flex flex-wrap items-center gap-4">
           <button
             type="submit"
             disabled={saving}
@@ -332,6 +318,19 @@ export default function Settings() {
           >
             {saving ? 'Saving...' : 'Save Settings'}
           </button>
+          {status.text && (
+            <div
+              role="status"
+              className={`text-xs px-4 py-3 rounded-lg border ${
+                status.type === 'success'
+                  ? 'bg-green/10 border-green/40 text-green'
+                  : 'bg-red/10 border-red/40 text-red'
+              }`}
+            >
+              {status.type === 'success' ? '✓ ' : '✗ '}
+              {status.text}
+            </div>
+          )}
         </div>
       </form>
 

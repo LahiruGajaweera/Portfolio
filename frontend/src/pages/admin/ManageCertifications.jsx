@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { adminFetch, getCertifications } from '../../api';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, hasValidUrl, toDateInput } from '../../utils/site';
+import { API_URL, formatDate, hasValidUrl, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
 export default function ManageCertifications() {
@@ -88,7 +88,8 @@ export default function ManageCertifications() {
 
       if (res.ok) {
         const wasEdit = Boolean(editId);
-        const alsoPosted = postToTimeline;
+        const saved = await res.json().catch(() => ({}));
+        const alsoPosted = saved.timeline_posted;
         closeModal();
         await loadCerts();
         setStatus({
@@ -134,7 +135,7 @@ export default function ManageCertifications() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-accent">Manage Certifications</h2>
+          <h2 className="text-2xl font-bold text-accent">Certifications</h2>
           <p className="text-xs text-muted mt-1">
             Total certifications: <span className="text-green font-bold">{certs.length}</span>
           </p>
@@ -256,9 +257,11 @@ export default function ManageCertifications() {
           placeholder="Search certifications by title or issuer..."
           className="w-full sm:max-w-sm bg-card border border-border rounded-lg px-3.5 py-2 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-accent"
         />
-        <span className="text-xs text-muted">
-          Showing {filteredCerts.length} of {certs.length}
-        </span>
+        {search && (
+          <span className="text-xs text-muted">
+            Showing {filteredCerts.length} of {certs.length}
+          </span>
+        )}
       </div>
 
       {/* Table */}
@@ -267,8 +270,8 @@ export default function ManageCertifications() {
           <p className="p-8 text-center text-muted text-sm">Loading certifications...</p>
         ) : (
           <>
-            <table className="w-full text-left text-sm min-w-[600px]">
-              <thead className="bg-surface border-b border-border text-muted">
+            <table className="block lg:table w-full text-left text-sm lg:min-w-[600px]">
+              <thead className="hidden lg:table-header-group bg-surface border-b border-border text-muted">
                 <tr>
                   <th className="p-4 font-normal">Title</th>
                   <th className="p-4 font-normal">Issuer</th>
@@ -277,15 +280,15 @@ export default function ManageCertifications() {
                   <th className="p-4 font-normal text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="block lg:table-row-group">
                 {filteredCerts.map((c) => (
-                  <tr key={c.id} className="border-b border-border last:border-0 hover:bg-surface/50">
-                    <td className="p-4 font-bold">{c.title}</td>
-                    <td className="p-4">{c.issuer}</td>
-                    <td className="p-4 text-muted whitespace-nowrap">
-                      {c.date_earned ? new Date(c.date_earned).toLocaleDateString() : 'N/A'}
+                  <tr key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 lg:p-0 lg:table-row border-b border-border last:border-0 hover:bg-surface/50">
+                    <td className="w-full lg:w-auto lg:table-cell lg:p-4 font-bold">{c.title}</td>
+                    <td className="lg:table-cell lg:p-4">{c.issuer}</td>
+                    <td className="lg:table-cell lg:p-4 text-muted whitespace-nowrap">
+                      {formatDate(c.date_earned)}
                     </td>
-                    <td className="p-4 text-xs">
+                    <td className="lg:table-cell lg:p-4 text-xs">
                       {hasValidUrl(c.credential_url) ? (
                         <a
                           href={c.credential_url}
@@ -296,11 +299,11 @@ export default function ManageCertifications() {
                           View ↗
                         </a>
                       ) : (
-                        <span className="text-muted">—</span>
+                        <span className="hidden lg:inline text-muted">—</span>
                       )}
                     </td>
-                    <td className="p-4 text-right">
-                      <div className="flex justify-end gap-3 whitespace-nowrap">
+                    <td className="w-full lg:w-auto lg:table-cell lg:p-4 lg:text-right">
+                      <div className="flex lg:justify-end gap-5 lg:gap-3 pt-2 lg:pt-0 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={async () => {
@@ -316,7 +319,7 @@ export default function ManageCertifications() {
                             setStatus(
                               res.ok
                                 ? { type: 'success', text: `Posted "${c.title}" to Timeline!` }
-                                : { type: 'error', text: 'Failed to post certification to Timeline.' }
+                                : { type: 'error', text: res.error || 'Failed to post certification to Timeline.' }
                             );
                           }}
                           className="text-green hover:underline"

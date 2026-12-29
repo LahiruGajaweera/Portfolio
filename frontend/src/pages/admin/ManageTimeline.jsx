@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { adminFetch, getSettings, getTimeline } from '../../api';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL, formatDate, hasValidUrl, resolveMediaUrl, toDateInput } from '../../utils/site';
@@ -7,6 +8,8 @@ import { TIMELINE_CATEGORY_LIST, getTimelineCategoryMeta } from '../../utils/tim
 const todayDate = () => toDateInput(new Date());
 
 export default function ManageTimeline() {
+  // Set by the "+ New Post" button on the Overview page
+  const openedToCompose = Boolean(useLocation().state?.compose);
   const [settings, setSettings] = useState(null);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -194,6 +197,7 @@ export default function ManageTimeline() {
           </div>
           <input
             required
+            autoFocus={openedToCompose}
             placeholder={`What's new, ${ownerName.split(' ')[0]}? (e.g., Learned Docker)`}
             value={title}
             onChange={(e) => setTitle(e.target.value)}

@@ -187,11 +187,11 @@ export default function TimelinePage() {
               return (
                 <article
                   key={post.id}
-                  className="relative bg-surface border border-border rounded-lg overflow-hidden hover:border-accent/50 transition-colors"
+                  className="relative bg-surface border border-border rounded-lg hover:border-accent/50 transition-colors"
                 >
-                  <span className="hidden md:block absolute -left-[37px] top-6 w-3 h-3 rounded-full bg-accent border-2 border-bg shadow-[0_0_10px_rgba(34,211,238,0.6)]" />
+                  <span className="hidden md:block absolute -left-[39px] top-5 w-3 h-3 rounded-full bg-accent border-2 border-bg shadow-[0_0_10px_rgba(34,211,238,0.6)]" />
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border bg-[#0F1A2E]/80">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border rounded-t-lg bg-[#0F1A2E]/80">
                     <span className={`text-[11px] font-bold px-2 py-0.5 rounded border ${meta.terminalClass}`}>
                       {meta.terminalTag}
                     </span>
@@ -200,7 +200,7 @@ export default function TimelinePage() {
                     </time>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row">
+                  <div className="flex flex-col sm:flex-row rounded-b-lg overflow-hidden">
                     {imageUrl && (
                       <img
                         src={imageUrl}

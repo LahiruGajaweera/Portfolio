@@ -140,7 +140,7 @@ export default function ManageSkills() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-accent">Manage Skills</h2>
+          <h2 className="text-2xl font-bold text-accent">Skills</h2>
           <p className="text-xs text-muted mt-1">
             Total skills: <span className="text-green font-bold">{skills.length}</span> across{' '}
             <span className="text-accent font-bold">{allCategoryCount}</span> categories
@@ -259,9 +259,11 @@ export default function ManageSkills() {
           placeholder="Search skills by name or category..."
           className="w-full sm:max-w-sm bg-card border border-border rounded-lg px-3.5 py-2 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-accent"
         />
-        <span className="text-xs text-muted">
-          Showing {filteredSkills.length} of {skills.length}
-        </span>
+        {search && (
+          <span className="text-xs text-muted">
+            Showing {filteredSkills.length} of {skills.length}
+          </span>
+        )}
       </div>
 
       {/* Grouped Skills View */}
@@ -312,7 +314,8 @@ export default function ManageSkills() {
                       type="button"
                       onClick={() => handleDelete(skill.id, skill.name)}
                       title={`Delete ${skill.name}`}
-                      className="text-muted hover:text-red font-bold transition-colors"
+                      aria-label={`Delete ${skill.name}`}
+                      className="-my-1 -mr-2 px-2 py-1 text-sm text-muted hover:text-red font-bold transition-colors"
                     >
                       ×
                     </button>

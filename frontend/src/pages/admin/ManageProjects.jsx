@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { adminFetch, getProjects } from '../../api';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, resolveMediaUrl, toDateInput } from '../../utils/site';
+import { API_URL, formatDate, resolveMediaUrl, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
 export default function ManageProjects() {
@@ -166,7 +166,8 @@ export default function ManageProjects() {
 
       if (res.ok) {
         const wasEdit = Boolean(editId);
-        const alsoPosted = postToTimeline;
+        const saved = await res.json().catch(() => ({}));
+        const alsoPosted = editId ? postToTimeline : saved.timeline_posted;
         resetForm();
         await loadProjects();
         setStatus({
@@ -201,7 +202,7 @@ export default function ManageProjects() {
     <div className="space-y-6">
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-accent">Manage Projects</h2>
+          <h2 className="text-2xl font-bold text-accent">Projects</h2>
           <p className="text-xs text-muted mt-1">
             Favourites shown on Home:{' '}
             <span className={favouriteCount === 3 ? 'text-green font-bold' : 'text-yellow font-bold'}>
@@ -413,9 +414,11 @@ export default function ManageProjects() {
           placeholder="Search projects by title, slug, or tag..."
           className="w-full sm:max-w-sm bg-card border border-border rounded-lg px-3.5 py-2 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-accent"
         />
-        <span className="text-xs text-muted">
-          Showing {filteredProjects.length} of {projects.length}
-        </span>
+        {search && (
+          <span className="text-xs text-muted">
+            Showing {filteredProjects.length} of {projects.length}
+          </span>
+        )}
       </div>
 
       <div className="bg-card border border-border rounded-lg overflow-x-auto">
@@ -423,8 +426,8 @@ export default function ManageProjects() {
           <p className="p-8 text-center text-muted text-sm">Loading projects...</p>
         ) : (
           <>
-            <table className="w-full text-left text-sm min-w-[640px]">
-              <thead className="bg-surface border-b border-border text-muted">
+            <table className="block lg:table w-full text-left text-sm lg:min-w-[640px]">
+              <thead className="hidden lg:table-header-group bg-surface border-b border-border text-muted">
                 <tr>
                   <th className="p-4 font-normal">Image</th>
                   <th className="p-4 font-normal">Title</th>
@@ -433,24 +436,24 @@ export default function ManageProjects() {
                   <th className="p-4 font-normal text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="block lg:table-row-group">
                 {filteredProjects.map((p) => (
-                  <tr key={p.id} className="border-b border-border last:border-0 hover:bg-surface/50">
-                    <td className="p-4">
+                  <tr key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 lg:p-0 lg:table-row border-b border-border last:border-0 hover:bg-surface/50">
+                    <td className="lg:table-cell lg:p-4">
                       {p.image_url ? (
                         <img src={resolveMediaUrl(p.image_url)} alt="screenshot" className="w-16 h-10 object-cover rounded border border-border" />
                       ) : (
                         <div className="w-16 h-10 bg-surface rounded border border-border flex items-center justify-center text-xs text-muted">None</div>
                       )}
                     </td>
-                    <td className="p-4">
+                    <td className="flex-1 basis-3/5 min-w-0 lg:table-cell lg:p-4">
                       <div className="font-bold">{p.title}</div>
                       <div className="text-muted text-xs">{p.slug}</div>
                     </td>
-                    <td className="p-4 text-muted text-xs whitespace-nowrap">
-                      {p.created_at ? new Date(p.created_at).toLocaleDateString() : 'N/A'}
+                    <td className="lg:table-cell lg:p-4 text-muted text-xs whitespace-nowrap">
+                      {formatDate(p.created_at)}
                     </td>
-                    <td className="p-4">
+                    <td className="lg:table-cell lg:p-4">
                       <button
                         type="button"
                         onClick={() => handleToggleFeatured(p)}
@@ -463,8 +466,8 @@ export default function ManageProjects() {
                         {p.featured ? '★ Favourite' : '☆ Set Favourite'}
                       </button>
                     </td>
-                    <td className="p-4 text-right">
-                      <div className="flex justify-end gap-3 whitespace-nowrap">
+                    <td className="w-full lg:w-auto lg:table-cell lg:p-4 lg:text-right">
+                      <div className="flex lg:justify-end gap-5 lg:gap-3 pt-2 lg:pt-0 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={async () => {
@@ -481,7 +484,7 @@ export default function ManageProjects() {
                             setStatus(
                               res.ok
                                 ? { type: 'success', text: `Posted "${p.title}" to Timeline!` }
-                                : { type: 'error', text: 'Failed to post project to Timeline.' }
+                                : { type: 'error', text: res.error || 'Failed to post project to Timeline.' }
                             );
                           }}
                           className="text-green hover:underline"

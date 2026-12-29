@@ -4,6 +4,12 @@ export default function Hero({ settings }) {
   if (!settings) return null;
 
   const username = settings.owner_name?.toLowerCase().replace(/\s/g, '') || 'lahirugajaweera';
+  const initials = (settings.owner_name || '')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
   const showCv = hasValidUrl(settings.cv_url);
   const cvHref = resolveMediaUrl(settings.cv_url);
   const avatarHref = resolveMediaUrl(settings.avatar_url);
@@ -38,6 +44,10 @@ export default function Hero({ settings }) {
             {settings.role_title}
           </p>
 
+          {settings.hero_headline && (
+            <p className="text-text text-lg sm:text-xl font-bold mb-3 max-w-2xl">{settings.hero_headline}</p>
+          )}
+
           <p className="text-muted max-w-2xl text-[13px] sm:text-[14px] leading-relaxed mb-8 sm:mb-10">
             {settings.hero_subline}
           </p>
@@ -59,6 +69,12 @@ export default function Hero({ settings }) {
                 <span className="text-green mr-1">$</span> ./download-cv
               </a>
             )}
+            <a
+              href="#contact"
+              className="px-5 py-2.5 rounded border border-border text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors whitespace-nowrap"
+            >
+              <span className="text-green mr-1">$</span> ./contact
+            </a>
           </div>
         </div>
 
@@ -74,8 +90,7 @@ export default function Hero({ settings }) {
               />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-4 text-center">
-                <span className="text-3xl sm:text-4xl font-bold text-accent">&gt;_</span>
-                <span className="text-sm sm:text-base text-muted tracking-wider uppercase">Terminal</span>
+                <span className="text-5xl sm:text-6xl font-bold text-accent">{initials || '>_'}</span>
               </div>
             )}
           </div>

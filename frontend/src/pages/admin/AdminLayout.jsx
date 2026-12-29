@@ -70,11 +70,8 @@ export default function AdminLayout() {
       <NavLink to="/admin" end className={navLinkClass} onClick={onNavigate}>
         Overview
       </NavLink>
-      <NavLink to="/admin/timeline" className={navLinkClass} onClick={onNavigate}>
-        Timeline
-      </NavLink>
       <NavLink to="/admin/projects" className={navLinkClass} onClick={onNavigate}>
-        Manage Projects
+        Projects
       </NavLink>
       <NavLink to="/admin/skills" className={navLinkClass} onClick={onNavigate}>
         Skills
@@ -84,6 +81,9 @@ export default function AdminLayout() {
       </NavLink>
       <NavLink to="/admin/achievements" className={navLinkClass} onClick={onNavigate}>
         Achievements
+      </NavLink>
+      <NavLink to="/admin/timeline" className={navLinkClass} onClick={onNavigate}>
+        Timeline
       </NavLink>
       <NavLink to="/admin/messages" className={navLinkClass} onClick={onNavigate}>
         <span className="flex items-center justify-between gap-2">
@@ -96,7 +96,7 @@ export default function AdminLayout() {
         </span>
       </NavLink>
       <NavLink to="/admin/settings" className={navLinkClass} onClick={onNavigate}>
-        Site Settings
+        Settings
       </NavLink>
     </>
   );

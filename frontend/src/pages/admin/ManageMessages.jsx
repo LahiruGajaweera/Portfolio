@@ -54,7 +54,7 @@ export default function ManageMessages() {
     <div className="w-full space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-accent">Messages Inbox</h2>
+          <h2 className="text-2xl font-bold text-accent">Messages</h2>
           <p className="text-xs text-muted mt-1">
             Unread messages:{' '}
             <span className={unreadCount > 0 ? 'text-yellow font-bold' : 'text-green font-bold'}>
@@ -123,7 +123,7 @@ export default function ManageMessages() {
                   </div>
 
                   <span className="text-[11px] text-muted whitespace-nowrap">
-                    {msg.created_at ? new Date(msg.created_at).toLocaleString() : ''}
+                    {msg.created_at ? new Date(msg.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
                   </span>
                 </div>
 
