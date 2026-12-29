@@ -60,10 +60,12 @@ export async function publishToTimeline({
   formData.append('tags', JSON.stringify(tags));
   if (existingImageUrl) formData.append('existing_image_url', existingImageUrl);
   if (linkUrl) formData.append('link_url', linkUrl);
+  formData.append('only_once', 'true'); // refuse a second post for the same item
 
   const res = await adminFetch(`${API_URL}/api/timeline`, {
     method: 'POST',
     body: formData
   });
-  return res;
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, error: data.error };
 }

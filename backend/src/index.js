@@ -6,6 +6,7 @@ import mysql from 'mysql2/promise';
 import multer from 'multer';
 import { rateLimit } from 'express-rate-limit';
 import path from 'path';
+import { unlink } from 'fs/promises';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
 
@@ -13,11 +14,13 @@ import 'dotenv/config';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const UPLOADS_DIR = path.join(__dirname, '../public/uploads');
+
 // --- MULTER CONFIGURATION FOR IMAGE UPLOADS ---
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     // Save to the public/uploads folder
-    cb(null, path.join(__dirname, '../public/uploads'));
+    cb(null, UPLOADS_DIR);
   },
   filename: (req, file, cb) => {
     // Unique filename; the extension comes from the validated type, not from the client's filename
@@ -64,9 +67,16 @@ app.use((req, _res, next) => {
   req.body ??= {}; // Express 5 leaves body undefined when none is sent
   next();
 });
+// Remove an uploaded file when the request it came with was not saved
+app.use((req, res, next) => {
+  res.on('finish', () => {
+    if (req.file && res.statusCode >= 400) removeUnusedUpload(`/uploads/${req.file.filename}`);
+  });
+  next();
+});
 
 // Serve uploaded images statically so the frontend can access them
-app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
+app.use('/uploads', express.static(UPLOADS_DIR));
 
 app.use(session({
   secret: process.env.SESSION_SECRET,
@@ -98,6 +108,26 @@ const sendServerError = (res, err) => {
   }
   console.error(err);
   res.status(500).json({ error: 'Something went wrong. Please try again.' });
+};
+
+// Deletes a replaced or removed upload, unless another item still shows it
+// (a timeline post shares its image with the project it came from)
+const removeUnusedUpload = async (url) => {
+  const name = /^\/uploads\/([\w-]+\.\w+)$/.exec(url || '')?.[1];
+  if (!name) return;
+  try {
+    const [rows] = await pool.query(
+      `SELECT 1 FROM projects WHERE image_url = ?
+       UNION ALL SELECT 1 FROM timeline_posts WHERE image_url = ?
+       UNION ALL SELECT 1 FROM certifications WHERE image_url = ?
+       UNION ALL SELECT 1 FROM settings WHERE avatar_url = ? OR cv_url = ?
+       LIMIT 1`,
+      [url, url, url, url, url]
+    );
+    if (rows.length === 0) await unlink(path.join(UPLOADS_DIR, name));
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.error('Could not remove unused upload:', err.message);
+  }
 };
 
 const loginLimiter = rateLimit({
@@ -251,6 +281,7 @@ const parseProjectDate = (value) =>
 
 const todayIsoDate = () => new Date().toISOString().slice(0, 10);
 
+// Returns false when onlyOnce is set and the same title is already posted in that category
 const insertTimelinePost = async ({
   title,
   content,
@@ -258,14 +289,24 @@ const insertTimelinePost = async ({
   eventDate,
   tags = [],
   imageUrl = null,
-  linkUrl = null
+  linkUrl = null,
+  onlyOnce = false
 }) => {
   const safeCategory = TIMELINE_CATEGORIES.has(category) ? category : 'milestone';
   const safeDate = eventDate || todayIsoDate();
-  await pool.query(
-    'INSERT INTO timeline_posts (title, content, category, event_date, tags, image_url, link_url) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [title, content, safeCategory, safeDate, JSON.stringify(tags), imageUrl || null, linkUrl || null]
+  const values = [title, content, safeCategory, safeDate, JSON.stringify(tags), imageUrl || null, linkUrl || null];
+  const insert = 'INSERT INTO timeline_posts (title, content, category, event_date, tags, image_url, link_url)';
+
+  if (!onlyOnce) {
+    await pool.query(`${insert} VALUES (?, ?, ?, ?, ?, ?, ?)`, values);
+    return true;
+  }
+  const [result] = await pool.query(
+    `${insert} SELECT ?, ?, ?, ?, ?, ?, ? FROM DUAL
+     WHERE NOT EXISTS (SELECT 1 FROM timeline_posts WHERE title = ? AND category = ?)`,
+    [...values, title, safeCategory]
   );
+  return result.affectedRows > 0;
 };
 
 app.post('/api/skills', requireAuth, async (req, res) => {
@@ -285,6 +326,7 @@ app.post('/api/skills', requireAuth, async (req, res) => {
 
     if (parseBoolFlag(req.body.post_to_timeline)) {
       await insertTimelinePost({
+        onlyOnce: true,
         title: `Learned ${name}`,
         content: `Added ${name} under ${category} to my technical stack.`,
         category: 'skill',
@@ -336,10 +378,29 @@ app.get('/api/projects', async (_req, res) => {
 
 // --- ADMIN PROJECT ROUTES ---
 
+// Keeps letters of any language, so a Sinhala title gives a readable link
+const slugify = (title) =>
+  String(title)
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[\u200c\u200d]/g, '') // joiners used inside Sinhala letters
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
+    .slice(0, 140)
+    .replace(/^-+|-+$/g, '') || 'project';
+
+const createUniqueSlug = async (title) => {
+  const base = slugify(title);
+  for (let n = 1; ; n++) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    const [rows] = await pool.query('SELECT 1 FROM projects WHERE slug = ?', [slug]);
+    if (rows.length === 0) return slug;
+  }
+};
+
 // Create a project (with image upload)
 app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) => {
   const { title, description, tags, demo_url, source_url, featured } = req.body;
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
   const isFeatured = featured === true || featured === 'true' || featured === '1' || featured === 1;
   const projectDate = parseProjectDate(req.body.project_date);
   
@@ -356,14 +417,17 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
 
     // When sending FormData, the tags array comes in as a string, so we parse it
     const parsedTags = typeof tags === 'string' ? JSON.parse(tags) : tags;
-    
+    const slug = await createUniqueSlug(title);
+
     await pool.query(
       'INSERT INTO projects (title, slug, description, tags, demo_url, source_url, image_url, featured, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))',
       [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, projectDate]
     );
 
+    let timelinePosted = false;
     if (parseBoolFlag(req.body.post_to_timeline)) {
-      await insertTimelinePost({
+      timelinePosted = await insertTimelinePost({
+        onlyOnce: true,
         title: `Built ${title}`,
         content: description,
         category: 'project',
@@ -374,7 +438,7 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
       });
     }
 
-    res.json({ ok: true });
+    res.json({ ok: true, timeline_posted: timelinePosted });
   } catch (err) {
     sendServerError(res, err);
   }
@@ -383,7 +447,7 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
 // Update a project (with image upload)
 app.put('/api/projects/:id', requireAuth, upload.single('image'), async (req, res) => {
   const { title, description, tags, demo_url, source_url, existing_image_url, featured } = req.body;
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
   const isFeatured = featured === true || featured === 'true' || featured === '1' || featured === 1;
   const projectDate = parseProjectDate(req.body.project_date);
   
@@ -391,6 +455,9 @@ app.put('/api/projects/:id', requireAuth, upload.single('image'), async (req, re
   const image_url = req.file ? `/uploads/${req.file.filename}` : (existing_image_url || null);
 
   try {
+    const [existing] = await pool.query('SELECT slug, image_url FROM projects WHERE id = ?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: 'Project not found.' });
+
     if (isFeatured) {
       const [countRows] = await pool.query('SELECT COUNT(*) AS cnt FROM projects WHERE featured = TRUE AND id != ?', [req.params.id]);
       if (countRows[0].cnt >= 3) {
@@ -399,10 +466,13 @@ app.put('/api/projects/:id', requireAuth, upload.single('image'), async (req, re
     }
 
     const parsedTags = typeof tags === 'string' ? JSON.parse(tags) : tags;
+    // The link stays the same when the title changes, so shared links keep working
+    const slug = existing[0].slug || (await createUniqueSlug(title));
     await pool.query(
       'UPDATE projects SET title=?, slug=?, description=?, tags=?, demo_url=?, source_url=?, image_url=?, featured=?, created_at=COALESCE(?, created_at) WHERE id=?',
       [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, projectDate, req.params.id]
     );
+    if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
 
     if (parseBoolFlag(req.body.post_to_timeline)) {
       await insertTimelinePost({
@@ -442,7 +512,9 @@ app.patch('/api/projects/:id/featured', requireAuth, async (req, res) => {
 // Delete a project
 app.delete('/api/projects/:id', requireAuth, async (req, res) => {
   try {
+    const [existing] = await pool.query('SELECT image_url FROM projects WHERE id = ?', [req.params.id]);
     await pool.query('DELETE FROM projects WHERE id = ?', [req.params.id]);
+    await removeUnusedUpload(existing[0]?.image_url);
     res.json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
@@ -470,6 +542,7 @@ app.put('/api/settings', requireAuth, async (req, res) => {
   } = req.body;
 
   try {
+    const [existing] = await pool.query('SELECT cv_url FROM settings WHERE id = 1');
     await pool.query(
       `UPDATE settings SET
         site_title = ?, meta_description = ?,
@@ -494,6 +567,7 @@ app.put('/api/settings', requireAuth, async (req, res) => {
         cv_url || null
       ]
     );
+    if (existing[0]?.cv_url !== cv_url) await removeUnusedUpload(existing[0]?.cv_url);
     res.json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
@@ -506,7 +580,9 @@ app.post('/api/settings/cv', requireAuth, upload.single('cv'), async (req, res) 
   const cv_url = `/uploads/${req.file.filename}`;
 
   try {
+    const [existing] = await pool.query('SELECT cv_url FROM settings WHERE id = 1');
     await pool.query('UPDATE settings SET cv_url = ? WHERE id = 1', [cv_url]);
+    if (existing[0]?.cv_url !== cv_url) await removeUnusedUpload(existing[0]?.cv_url);
     res.json({ ok: true, cv_url });
   } catch (err) {
     sendServerError(res, err);
@@ -527,8 +603,10 @@ app.post('/api/certifications', requireAuth, async (req, res) => {
       [title, issuer, date_earned || null, credential_url]
     );
 
+    let timelinePosted = false;
     if (parseBoolFlag(req.body.post_to_timeline)) {
-      await insertTimelinePost({
+      timelinePosted = await insertTimelinePost({
+        onlyOnce: true,
         title: `Earned ${title}`,
         content: `Completed certification from ${issuer}.`,
         category: 'certification',
@@ -538,7 +616,7 @@ app.post('/api/certifications', requireAuth, async (req, res) => {
       });
     }
 
-    res.json({ ok: true });
+    res.json({ ok: true, timeline_posted: timelinePosted });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -550,8 +628,10 @@ app.put('/api/certifications/:id', requireAuth, async (req, res) => {
       [title, issuer, date_earned || null, credential_url || null, req.params.id]
     );
 
+    let timelinePosted = false;
     if (parseBoolFlag(req.body.post_to_timeline)) {
-      await insertTimelinePost({
+      timelinePosted = await insertTimelinePost({
+        onlyOnce: true,
         title: `Earned ${title}`,
         content: `Completed certification from ${issuer}.`,
         category: 'certification',
@@ -561,7 +641,7 @@ app.put('/api/certifications/:id', requireAuth, async (req, res) => {
       });
     }
 
-    res.json({ ok: true });
+    res.json({ ok: true, timeline_posted: timelinePosted });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -586,8 +666,10 @@ app.post('/api/achievements', requireAuth, async (req, res) => {
       [title, description, date_earned || null, url]
     );
 
+    let timelinePosted = false;
     if (parseBoolFlag(req.body.post_to_timeline)) {
-      await insertTimelinePost({
+      timelinePosted = await insertTimelinePost({
+        onlyOnce: true,
         title,
         content: description || title,
         category: 'achievement',
@@ -597,7 +679,7 @@ app.post('/api/achievements', requireAuth, async (req, res) => {
       });
     }
 
-    res.json({ ok: true });
+    res.json({ ok: true, timeline_posted: timelinePosted });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -609,8 +691,10 @@ app.put('/api/achievements/:id', requireAuth, async (req, res) => {
       [title, description, date_earned || null, url || null, req.params.id]
     );
 
+    let timelinePosted = false;
     if (parseBoolFlag(req.body.post_to_timeline)) {
-      await insertTimelinePost({
+      timelinePosted = await insertTimelinePost({
+        onlyOnce: true,
         title,
         content: description || title,
         category: 'achievement',
@@ -620,7 +704,7 @@ app.put('/api/achievements/:id', requireAuth, async (req, res) => {
       });
     }
 
-    res.json({ ok: true });
+    res.json({ ok: true, timeline_posted: timelinePosted });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -638,7 +722,9 @@ app.post('/api/settings/avatar', requireAuth, upload.single('avatar'), async (re
   const avatar_url = `/uploads/${req.file.filename}`;
   
   try {
+    const [existing] = await pool.query('SELECT avatar_url FROM settings WHERE id = 1');
     await pool.query('UPDATE settings SET avatar_url = ? WHERE id = 1', [avatar_url]);
+    if (existing[0]?.avatar_url !== avatar_url) await removeUnusedUpload(existing[0]?.avatar_url);
     res.json({ ok: true, avatar_url });
   } catch (err) {
     sendServerError(res, err);
@@ -647,7 +733,9 @@ app.post('/api/settings/avatar', requireAuth, upload.single('avatar'), async (re
 
 app.delete('/api/settings/avatar', requireAuth, async (_req, res) => {
   try {
+    const [existing] = await pool.query('SELECT avatar_url FROM settings WHERE id = 1');
     await pool.query('UPDATE settings SET avatar_url = NULL WHERE id = 1');
+    await removeUnusedUpload(existing[0]?.avatar_url);
     res.json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
@@ -725,7 +813,8 @@ app.post('/api/timeline', requireAuth, upload.single('image'), async (req, res) 
   const category = typeof req.body.category === 'string' ? req.body.category.trim() : 'milestone';
   const eventDate = typeof req.body.event_date === 'string' && req.body.event_date ? req.body.event_date : todayIsoDate();
   const linkUrl = typeof req.body.link_url === 'string' && req.body.link_url.trim() ? req.body.link_url.trim() : null;
-  const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
+  const existingImageUrl = typeof req.body.existing_image_url === 'string' ? req.body.existing_image_url.trim() : '';
+  const imageUrl = req.file ? `/uploads/${req.file.filename}` : (existingImageUrl || null);
   const parsedTags = parseTagsInput(req.body.tags);
 
   if (!title || !content) {
@@ -733,15 +822,17 @@ app.post('/api/timeline', requireAuth, upload.single('image'), async (req, res) 
   }
 
   try {
-    await insertTimelinePost({
+    const posted = await insertTimelinePost({
       title,
       content,
       category,
       eventDate,
       tags: parsedTags,
       imageUrl,
-      linkUrl
+      linkUrl,
+      onlyOnce: parseBoolFlag(req.body.only_once)
     });
+    if (!posted) return res.status(409).json({ error: `"${title}" is already on the Timeline.` });
     res.status(201).json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
@@ -763,10 +854,14 @@ app.put('/api/timeline/:id', requireAuth, upload.single('image'), async (req, re
   }
 
   try {
+    const [existing] = await pool.query('SELECT image_url FROM timeline_posts WHERE id = ?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: 'Post not found.' });
+
     await pool.query(
       'UPDATE timeline_posts SET title = ?, content = ?, category = ?, event_date = ?, tags = ?, image_url = ?, link_url = ? WHERE id = ?',
       [title, content, category, eventDate, JSON.stringify(parsedTags), imageUrl, linkUrl, req.params.id]
     );
+    if (existing[0].image_url !== imageUrl) await removeUnusedUpload(existing[0].image_url);
     res.json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
@@ -775,7 +870,9 @@ app.put('/api/timeline/:id', requireAuth, upload.single('image'), async (req, re
 
 app.delete('/api/timeline/:id', requireAuth, async (req, res) => {
   try {
+    const [existing] = await pool.query('SELECT image_url FROM timeline_posts WHERE id = ?', [req.params.id]);
     await pool.query('DELETE FROM timeline_posts WHERE id = ?', [req.params.id]);
+    await removeUnusedUpload(existing[0]?.image_url);
     res.json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
