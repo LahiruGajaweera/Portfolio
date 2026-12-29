@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getProjects, getSettings } from '../api';
 import Footer from '../components/Footer';
-import BrutalistFooter from '../components/brutalist/BrutalistFooter';
 import { applySiteMeta, formatDate, hasValidUrl, resolveMediaUrl } from '../utils/site';
 
 export default function ProjectDetailPage() {
@@ -71,21 +70,20 @@ export default function ProjectDetailPage() {
   const project = index >= 0 ? projects[index] : null;
   const prevProject = index > 0 ? projects[index - 1] : null;
   const nextProject = index >= 0 && index < projects.length - 1 ? projects[index + 1] : null;
-  const isBrutalist = settings?.active_theme === 'brutalist';
 
   if (!project) {
     return (
-      <div className={`min-h-screen flex items-center justify-center p-6 ${isBrutalist ? 'bg-[#F5F0E6] text-black font-sans' : 'bg-bg text-text font-mono'}`}>
-        <div className={isBrutalist ? 'bg-white border-4 border-black p-8 shadow-[8px_8px_0_#000] max-w-md w-full text-center space-y-4' : 'bg-surface border border-border rounded-xl p-8 max-w-md w-full text-center space-y-4'}>
-          <h1 className={isBrutalist ? 'font-display text-3xl uppercase' : 'text-2xl font-bold text-accent'}>
+      <div className="min-h-screen flex items-center justify-center p-6 bg-bg text-text font-mono">
+        <div className="bg-surface border border-border rounded-xl p-8 max-w-md w-full text-center space-y-4">
+          <h1 className="text-2xl font-bold text-accent">
             Project Not Found
           </h1>
-          <p className={isBrutalist ? 'text-sm font-medium' : 'text-xs text-muted'}>
+          <p className="text-xs text-muted">
             No project matched &quot;{slug}&quot;.
           </p>
           <Link
             to="/projects"
-            className={isBrutalist ? 'inline-block bg-[#2563EB] text-white font-mono text-xs font-bold uppercase px-5 py-2.5 border-4 border-black shadow-[4px_4px_0_#000]' : 'inline-block px-5 py-2.5 rounded bg-accent text-bg text-xs font-bold'}
+            className="inline-block px-5 py-2.5 rounded bg-accent text-bg text-xs font-bold"
           >
             ← View All Projects
           </Link>
@@ -97,124 +95,6 @@ export default function ProjectDetailPage() {
   const imageUrl = resolveMediaUrl(project.image_url);
   const hasDemo = hasValidUrl(project.demo_url);
   const hasSource = hasValidUrl(project.source_url);
-
-  if (isBrutalist) {
-    return (
-      <div className="min-h-screen bg-[#F5F0E6] text-black font-sans flex flex-col">
-        <nav className="sticky top-0 z-50 bg-[#F5F0E6] border-b-4 border-black">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center gap-3">
-            <Link
-              to="/projects"
-              className="bg-white text-black font-mono text-xs sm:text-sm font-bold uppercase px-4 py-2 border-4 border-black shadow-[4px_4px_0_#000] hover:bg-[#2563EB] hover:text-white transition-colors"
-            >
-              ← All Projects
-            </Link>
-            <Link
-              to="/"
-              className="font-display text-sm sm:text-base bg-black text-[#F5F0E6] px-3 py-1.5 tracking-tight"
-            >
-              HOME
-            </Link>
-          </div>
-        </nav>
-
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16 space-y-8">
-          <div className="bg-white border-4 border-black shadow-[8px_8px_0_#000] overflow-hidden">
-            {imageUrl && (
-              <img
-                src={imageUrl}
-                alt={project.title}
-                className="w-full max-h-[460px] object-cover border-b-4 border-black"
-              />
-            )}
-
-            <div className="p-6 sm:p-10 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="font-mono text-xs font-bold bg-[#F5F0E6] border-2 border-black px-3 py-1">
-                  {formatDate(project.created_at)}
-                </span>
-                {Boolean(project.featured) && (
-                  <span className="font-mono text-xs font-bold bg-[#F97316] border-2 border-black px-3 py-1 uppercase">
-                    ★ Favourite Project
-                  </span>
-                )}
-              </div>
-
-              <h1 className="font-display text-3xl sm:text-5xl uppercase leading-tight">
-                {project.title}
-              </h1>
-
-              <p className="text-base sm:text-lg font-medium leading-relaxed whitespace-pre-line">
-                {project.description}
-              </p>
-
-              {Array.isArray(project.tags) && project.tags.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-2">
-                  {project.tags.map((tag) => (
-                    <span key={tag} className="font-mono text-xs font-bold bg-black text-white px-3 py-1 uppercase">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {(hasDemo || hasSource) && (
-                <div className="flex flex-wrap gap-4 pt-6 border-t-4 border-black">
-                  {hasDemo && (
-                    <a
-                      href={project.demo_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="bg-[#2563EB] text-white font-mono text-xs sm:text-sm font-bold uppercase px-6 py-3 border-4 border-black shadow-[4px_4px_0_#000] hover:translate-y-1 hover:shadow-none transition-all"
-                    >
-                      Live Demo ↗
-                    </a>
-                  )}
-                  {hasSource && (
-                    <a
-                      href={project.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="bg-white text-black font-mono text-xs sm:text-sm font-bold uppercase px-6 py-3 border-4 border-black shadow-[4px_4px_0_#000] hover:translate-y-1 hover:shadow-none transition-all"
-                    >
-                      Source Code ↗
-                    </a>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {(prevProject || nextProject) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {prevProject ? (
-                <Link
-                  to={`/projects/${prevProject.slug}`}
-                  className="bg-white border-4 border-black p-4 shadow-[4px_4px_0_#000] hover:bg-[#FFF8E7]"
-                >
-                  <span className="block font-mono text-[11px] font-bold uppercase text-black/60">← Previous</span>
-                  <span className="font-display text-lg uppercase">{prevProject.title}</span>
-                </Link>
-              ) : (
-                <div />
-              )}
-              {nextProject && (
-                <Link
-                  to={`/projects/${nextProject.slug}`}
-                  className="bg-white border-4 border-black p-4 shadow-[4px_4px_0_#000] hover:bg-[#FFF8E7] text-right"
-                >
-                  <span className="block font-mono text-[11px] font-bold uppercase text-black/60">Next →</span>
-                  <span className="font-display text-lg uppercase">{nextProject.title}</span>
-                </Link>
-              )}
-            </div>
-          )}
-        </main>
-
-        <BrutalistFooter settings={settings} />
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-bg text-text font-mono selection:bg-accent selection:text-bg flex flex-col">

@@ -13,7 +13,6 @@ CREATE TABLE users (
 
 CREATE TABLE settings (
   id TINYINT UNSIGNED PRIMARY KEY DEFAULT 1,
-  active_theme ENUM('terminal','brutalist') NOT NULL DEFAULT 'terminal',
   site_title VARCHAR(100) NOT NULL DEFAULT 'Portfolio',
   meta_description VARCHAR(255) NULL,
   owner_name VARCHAR(100) NOT NULL DEFAULT 'Lahiru Gajaweera',
@@ -107,10 +106,10 @@ CREATE TABLE timeline_posts (
 
 -- SEED DATA
 INSERT INTO settings (
-  id, active_theme, site_title, owner_name, role_title, 
+  id, site_title, owner_name, role_title, 
   hero_headline, hero_subline, university, degree, email, github_url, linkedin_url
 ) VALUES (
-  1, 'terminal', 'Lahiru Gajaweera — Software Developer', 'Lahiru Gajaweera', 'Software Engineering Intern Candidate', 
+  1, 'Lahiru Gajaweera — Software Developer', 'Lahiru Gajaweera', 'Software Engineering Intern Candidate', 
   'I build software that solves real problems.', 
   'Undergraduate in Industrial Information Technology at Uva Wellassa University, Sri Lanka.', 
   'Uva Wellassa University', 'BSc (Hons) Industrial Information Technology', 
@@ -127,11 +126,5 @@ INSERT INTO skills (category, name, display_order) VALUES
   ('Frontend', 'React', 1), ('Frontend', 'HTML5', 2), ('Frontend', 'CSS3', 3), ('Frontend', 'Tailwind', 4),
   ('Backend', 'Node.js', 1), ('Backend', 'Express', 2), ('Backend', 'MySQL', 3), ('Backend', 'REST APIs', 4),
   ('Tools', 'Git', 1), ('Tools', 'GitHub', 2), ('Tools', 'VS Code', 3), ('Tools', 'Postman', 4);
-  
--- Create Admin User (Password: admin123)
-INSERT INTO users (email, password_hash, display_name) 
-VALUES (
-  'admin@example.com', 
-  '$2b$10$nG8Z9f2T9t69hmaRLNtOKulAmWsAuVeTtRtifEqoKr0KJ5S.XzqSm', 
-  'Lahiru Gajaweera'
-);
+
+-- The admin account is created by the backend from ADMIN_EMAIL and ADMIN_PASSWORD in .env

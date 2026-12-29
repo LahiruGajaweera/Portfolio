@@ -46,7 +46,7 @@ export default function Contact({ settings }) {
   };
 
   return (
-    <section id="contact" className="py-14 md:py-20 border-t border-border">
+    <section id="contact" className="py-12 md:py-16 border-t border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-muted text-[12px] mb-2"><span className="text-green">&gt;</span> contact --init</div>
         <div className="flex items-baseline gap-3 mb-8 md:mb-10">
@@ -147,7 +147,7 @@ export default function Contact({ settings }) {
             </div>
 
             <div className="p-5 sm:p-7 flex-1 flex flex-col">
-              <div className="text-[12px] sm:text-[13px] text-muted mb-5 break-all">
+              <div className="text-[12px] sm:text-[13px] text-muted mb-5 break-words">
                 <span className="text-green">{username}@uwu</span>:<span className="text-accent">~</span>$ ./send-message --interactive
               </div>
 

@@ -1,3 +1,4 @@
+import { adminFetch } from '../api';
 import { API_URL } from './site';
 
 export const TIMELINE_CATEGORY_LIST = [
@@ -5,41 +6,31 @@ export const TIMELINE_CATEGORY_LIST = [
     value: 'skill',
     label: 'Skill Learned',
     terminalTag: '[SKILL]',
-    terminalClass: 'bg-green/15 border-green/40 text-green',
-    brutalistTag: 'SKILL',
-    brutalistClass: 'bg-[#4ADE80] text-black'
+    terminalClass: 'bg-green/15 border-green/40 text-green'
   },
   {
     value: 'certification',
     label: 'Certification',
     terminalTag: '[CERT]',
-    terminalClass: 'bg-yellow/15 border-yellow/40 text-yellow',
-    brutalistTag: 'CERT',
-    brutalistClass: 'bg-[#FACC15] text-black'
+    terminalClass: 'bg-yellow/15 border-yellow/40 text-yellow'
   },
   {
     value: 'achievement',
     label: 'Achievement',
     terminalTag: '[AWARD]',
-    terminalClass: 'bg-accent/15 border-accent/40 text-accent',
-    brutalistTag: 'AWARD',
-    brutalistClass: 'bg-[#F97316] text-black'
+    terminalClass: 'bg-accent/15 border-accent/40 text-accent'
   },
   {
     value: 'project',
     label: 'Project',
     terminalTag: '[BUILD]',
-    terminalClass: 'bg-[#38BDF8]/15 border-[#38BDF8]/40 text-[#38BDF8]',
-    brutalistTag: 'BUILD',
-    brutalistClass: 'bg-[#2563EB] text-white'
+    terminalClass: 'bg-[#38BDF8]/15 border-[#38BDF8]/40 text-[#38BDF8]'
   },
   {
     value: 'milestone',
     label: 'Milestone / Note',
     terminalTag: '[LOG]',
-    terminalClass: 'bg-surface border-border text-text',
-    brutalistTag: 'LOG',
-    brutalistClass: 'bg-black text-white'
+    terminalClass: 'bg-surface border-border text-text'
   }
 ];
 
@@ -69,11 +60,12 @@ export async function publishToTimeline({
   formData.append('tags', JSON.stringify(tags));
   if (existingImageUrl) formData.append('existing_image_url', existingImageUrl);
   if (linkUrl) formData.append('link_url', linkUrl);
+  formData.append('only_once', 'true'); // refuse a second post for the same item
 
-  const res = await fetch(`${API_URL}/api/timeline`, {
+  const res = await adminFetch(`${API_URL}/api/timeline`, {
     method: 'POST',
-    credentials: 'include',
     body: formData
   });
-  return res;
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, error: data.error };
 }

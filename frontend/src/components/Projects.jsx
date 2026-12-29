@@ -8,7 +8,7 @@ export default function Projects({ projects }) {
   const displayedProjects = favouriteProjects.length > 0 ? favouriteProjects : projects.slice(0, 3);
 
   return (
-    <section id="projects" className="py-14 md:py-20 border-t border-border">
+    <section id="projects" className="py-12 md:py-16 border-t border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-muted text-[12px] mb-2"><span className="text-green">&gt;</span> projects --featured</div>
         <div className="flex flex-wrap items-baseline justify-between gap-4 mb-8 md:mb-10">
@@ -16,9 +16,11 @@ export default function Projects({ projects }) {
             <span className="text-accent text-xl font-bold">##</span>
             <h2 className="text-2xl sm:text-3xl font-bold">Selected Work</h2>
           </div>
-          <span className="text-xs text-muted">
-            showing {displayedProjects.length} of {projects.length}
-          </span>
+          {projects.length > displayedProjects.length && (
+            <span className="text-xs text-muted">
+              showing {displayedProjects.length} of {projects.length}
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -93,7 +95,7 @@ export default function Projects({ projects }) {
             to="/projects"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded border border-border bg-surface text-sm font-semibold text-accent hover:border-accent hover:bg-accent hover:text-bg transition-colors"
           >
-            <span className="text-green">$</span> see more →
+            <span className="text-green">$</span> view all projects →
           </Link>
         </div>
       </div>

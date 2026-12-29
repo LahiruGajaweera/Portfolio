@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getSettings, getTimeline } from '../../api';
+import { useLocation } from 'react-router-dom';
+import { adminFetch, getSettings, getTimeline } from '../../api';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, formatDate, hasValidUrl, resolveMediaUrl } from '../../utils/site';
+import { API_URL, formatDate, hasValidUrl, resolveMediaUrl, toDateInput } from '../../utils/site';
 import { TIMELINE_CATEGORY_LIST, getTimelineCategoryMeta } from '../../utils/timeline';
 
-const todayDate = () => new Date().toISOString().slice(0, 10);
+const todayDate = () => toDateInput(new Date());
 
 export default function ManageTimeline() {
+  // Set by the "+ New Post" button on the Overview page
+  const openedToCompose = Boolean(useLocation().state?.compose);
   const [settings, setSettings] = useState(null);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -76,7 +79,7 @@ export default function ManageTimeline() {
     setTitle(post.title || '');
     setContent(post.content || '');
     setCategory(post.category || 'milestone');
-    setEventDate(post.event_date ? String(post.event_date).slice(0, 10) : todayDate());
+    setEventDate(post.event_date ? toDateInput(post.event_date) : todayDate());
     const tagStr = Array.isArray(post.tags) ? post.tags.join(', ') : '';
     setTags(tagStr);
     setLinkUrl(post.link_url || '');
@@ -109,9 +112,8 @@ export default function ManageTimeline() {
     const endpoint = editId ? `${API_URL}/api/timeline/${editId}` : `${API_URL}/api/timeline`;
 
     try {
-      const res = await fetch(endpoint, {
+      const res = await adminFetch(endpoint, {
         method,
-        credentials: 'include',
         body: formData
       });
       if (res.ok) {
@@ -133,9 +135,8 @@ export default function ManageTimeline() {
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this timeline post?')) return;
     setStatus({ type: '', text: '' });
-    const res = await fetch(`${API_URL}/api/timeline/${id}`, {
-      method: 'DELETE',
-      credentials: 'include'
+    const res = await adminFetch(`${API_URL}/api/timeline/${id}`, {
+      method: 'DELETE'
     });
     if (res.ok) {
       if (editId === id) resetComposer();
@@ -196,6 +197,7 @@ export default function ManageTimeline() {
           </div>
           <input
             required
+            autoFocus={openedToCompose}
             placeholder={`What's new, ${ownerName.split(' ')[0]}? (e.g., Learned Docker)`}
             value={title}
             onChange={(e) => setTitle(e.target.value)}

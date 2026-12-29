@@ -8,7 +8,7 @@ export default function Timeline({ posts }) {
   const displayed = posts.slice(0, 4);
 
   return (
-    <section id="timeline" className="py-14 md:py-20 border-t border-border">
+    <section id="timeline" className="py-12 md:py-16 border-t border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-muted text-[12px] mb-2">
           <span className="text-green">&gt;</span> git log --journey --limit=4
@@ -18,9 +18,11 @@ export default function Timeline({ posts }) {
             <span className="text-accent text-xl font-bold">##</span>
             <h2 className="text-2xl sm:text-3xl font-bold">Dev Timeline</h2>
           </div>
-          <span className="text-xs text-muted">
-            showing {displayed.length} of {posts.length} updates
-          </span>
+          {posts.length > displayed.length && (
+            <span className="text-xs text-muted">
+              showing {displayed.length} of {posts.length} updates
+            </span>
+          )}
         </div>
 
         <div className="relative space-y-5 md:pl-8 md:border-l md:border-border">
@@ -31,10 +33,10 @@ export default function Timeline({ posts }) {
             return (
               <article
                 key={post.id}
-                className="relative bg-card border border-border rounded-lg overflow-hidden hover:border-accent/50 transition-colors"
+                className="relative bg-card border border-border rounded-lg hover:border-accent/50 transition-colors"
               >
                 {/* Timeline dot */}
-                <span className="hidden md:block absolute -left-[37px] top-6 w-3 h-3 rounded-full bg-accent border-2 border-bg shadow-[0_0_10px_rgba(34,211,238,0.6)]" />
+                <span className="hidden md:block absolute -left-[39px] top-5 w-3 h-3 rounded-full bg-accent border-2 border-bg shadow-[0_0_10px_rgba(34,211,238,0.6)]" />
 
                 <div className="p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start">
                   {imageUrl && (

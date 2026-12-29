@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getMessages } from '../../api';
+import { adminFetch, getMessages } from '../../api';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -24,10 +24,9 @@ export default function ManageMessages() {
   }, []);
 
   const handleToggleRead = async (msg) => {
-    const res = await fetch(`${API_URL}/api/messages/${msg.id}/read`, {
+    const res = await adminFetch(`${API_URL}/api/messages/${msg.id}/read`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({ is_read: !Boolean(msg.is_read) })
     });
     if (res.ok) {
@@ -38,9 +37,8 @@ export default function ManageMessages() {
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this message?')) return;
-    const res = await fetch(`${API_URL}/api/messages/${id}`, {
-      method: 'DELETE',
-      credentials: 'include'
+    const res = await adminFetch(`${API_URL}/api/messages/${id}`, {
+      method: 'DELETE'
     });
     if (res.ok) {
       await loadMessages();
@@ -56,7 +54,7 @@ export default function ManageMessages() {
     <div className="w-full space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-accent">Messages Inbox</h2>
+          <h2 className="text-2xl font-bold text-accent">Messages</h2>
           <p className="text-xs text-muted mt-1">
             Unread messages:{' '}
             <span className={unreadCount > 0 ? 'text-yellow font-bold' : 'text-green font-bold'}>
@@ -125,7 +123,7 @@ export default function ManageMessages() {
                   </div>
 
                   <span className="text-[11px] text-muted whitespace-nowrap">
-                    {msg.created_at ? new Date(msg.created_at).toLocaleString() : ''}
+                    {msg.created_at ? new Date(msg.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
                   </span>
                 </div>
 

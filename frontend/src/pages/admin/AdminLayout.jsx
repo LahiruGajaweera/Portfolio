@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, Outlet, NavLink } from 'react-router-dom';
-import { checkAuth, getMessages, logout } from '../../api';
+import { SESSION_EXPIRED_EVENT, checkAuth, getMessages, logout } from '../../api';
+import SessionExpired from '../../components/admin/SessionExpired';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const refreshUnread = () => {
     getMessages()
@@ -35,10 +37,13 @@ export default function AdminLayout() {
       });
 
     const handleUpdated = () => refreshUnread();
+    const handleExpired = () => setSessionExpired(true);
     window.addEventListener('messages-updated', handleUpdated);
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
     return () => {
       active = false;
       window.removeEventListener('messages-updated', handleUpdated);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
     };
   }, [navigate]);
 
@@ -65,11 +70,8 @@ export default function AdminLayout() {
       <NavLink to="/admin" end className={navLinkClass} onClick={onNavigate}>
         Overview
       </NavLink>
-      <NavLink to="/admin/timeline" className={navLinkClass} onClick={onNavigate}>
-        Timeline
-      </NavLink>
       <NavLink to="/admin/projects" className={navLinkClass} onClick={onNavigate}>
-        Manage Projects
+        Projects
       </NavLink>
       <NavLink to="/admin/skills" className={navLinkClass} onClick={onNavigate}>
         Skills
@@ -79,6 +81,9 @@ export default function AdminLayout() {
       </NavLink>
       <NavLink to="/admin/achievements" className={navLinkClass} onClick={onNavigate}>
         Achievements
+      </NavLink>
+      <NavLink to="/admin/timeline" className={navLinkClass} onClick={onNavigate}>
+        Timeline
       </NavLink>
       <NavLink to="/admin/messages" className={navLinkClass} onClick={onNavigate}>
         <span className="flex items-center justify-between gap-2">
@@ -91,7 +96,7 @@ export default function AdminLayout() {
         </span>
       </NavLink>
       <NavLink to="/admin/settings" className={navLinkClass} onClick={onNavigate}>
-        Site Settings
+        Settings
       </NavLink>
     </>
   );
@@ -202,6 +207,16 @@ export default function AdminLayout() {
       <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 lg:p-10 overflow-y-auto md:h-screen">
         <Outlet />
       </main>
+
+      {sessionExpired && (
+        <SessionExpired
+          onLoggedIn={() => {
+            setSessionExpired(false);
+            refreshUnread();
+          }}
+          onLeave={() => navigate('/')}
+        />
+      )}
     </div>
   );
 }
