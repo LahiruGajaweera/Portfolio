@@ -6,6 +6,7 @@ import mysql from 'mysql2/promise';
 import multer from 'multer';
 import { rateLimit } from 'express-rate-limit';
 import path from 'path';
+import { randomUUID } from 'crypto';
 import { unlink } from 'fs/promises';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
@@ -24,7 +25,7 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     // Unique filename; the extension comes from the validated type, not from the client's filename
-    cb(null, Date.now() + UPLOAD_EXTENSIONS[file.mimetype]);
+    cb(null, `${Date.now()}-${randomUUID().slice(0, 8)}${UPLOAD_EXTENSIONS[file.mimetype]}`);
   }
 });
 
@@ -36,10 +37,11 @@ const UPLOAD_EXTENSIONS = {
   'application/pdf': '.pdf'
 };
 const MAX_UPLOAD_MB = 5;
+const MAX_SCREENSHOTS = 6;
 
 const upload = multer({
   storage,
-  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 },
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 + MAX_SCREENSHOTS },
   fileFilter: (req, file, cb) => {
     const isPdf = file.mimetype === 'application/pdf';
     const allowed = file.fieldname === 'cv' ? isPdf : !isPdf && file.mimetype in UPLOAD_EXTENSIONS;
@@ -52,6 +54,11 @@ const upload = multer({
     cb(err);
   }
 });
+
+const uploadProjectImages = upload.fields([
+  { name: 'image', maxCount: 1 },
+  { name: 'screenshots', maxCount: MAX_SCREENSHOTS }
+]);
 
 const app = express();
 
@@ -67,10 +74,12 @@ app.use((req, _res, next) => {
   req.body ??= {}; // Express 5 leaves body undefined when none is sent
   next();
 });
-// Remove an uploaded file when the request it came with was not saved
+// Remove uploaded files when the request they came with was not saved
 app.use((req, res, next) => {
   res.on('finish', () => {
-    if (req.file && res.statusCode >= 400) removeUnusedUpload(`/uploads/${req.file.filename}`);
+    if (res.statusCode < 400) return;
+    const files = [req.file, ...Object.values(req.files ?? {}).flat()].filter(Boolean);
+    files.forEach((file) => removeUnusedUpload(`/uploads/${file.filename}`));
   });
   next();
 });
@@ -117,12 +126,12 @@ const removeUnusedUpload = async (url) => {
   if (!name) return;
   try {
     const [rows] = await pool.query(
-      `SELECT 1 FROM projects WHERE image_url = ?
+      `SELECT 1 FROM projects WHERE image_url = ? OR JSON_CONTAINS(screenshots, JSON_QUOTE(?))
        UNION ALL SELECT 1 FROM timeline_posts WHERE image_url = ?
        UNION ALL SELECT 1 FROM certifications WHERE image_url = ?
        UNION ALL SELECT 1 FROM settings WHERE avatar_url = ? OR cv_url = ?
        LIMIT 1`,
-      [url, url, url, url, url]
+      [url, url, url, url, url, url]
     );
     if (rows.length === 0) await unlink(path.join(UPLOADS_DIR, name));
   } catch (err) {
@@ -397,15 +406,24 @@ const createUniqueSlug = async (title) => {
   }
 };
 
+// Optional case-study fields shown on the project details page
+const readCaseStudy = (body) =>
+  ['my_role', 'problem', 'challenges', 'result'].map((key) =>
+    typeof body[key] === 'string' && body[key].trim() ? body[key].trim() : null
+  );
+
+const uploadedUrls = (files = []) => files.map((file) => `/uploads/${file.filename}`);
+
 // Create a project (with image upload)
-app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) => {
+app.post('/api/projects', requireAuth, uploadProjectImages, async (req, res) => {
   const { title, description, tags, demo_url, source_url, featured } = req.body;
   if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
   const isFeatured = featured === true || featured === 'true' || featured === '1' || featured === 1;
   const projectDate = parseProjectDate(req.body.project_date);
   
   // If a file was uploaded, save its path. Otherwise, keep it null.
-  const image_url = req.file ? `/uploads/${req.file.filename}` : null;
+  const image_url = uploadedUrls(req.files?.image)[0] || null;
+  const screenshots = uploadedUrls(req.files?.screenshots);
 
   try {
     if (isFeatured) {
@@ -420,8 +438,8 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
     const slug = await createUniqueSlug(title);
 
     await pool.query(
-      'INSERT INTO projects (title, slug, description, tags, demo_url, source_url, image_url, featured, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))',
-      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, projectDate]
+      'INSERT INTO projects (title, slug, description, tags, demo_url, source_url, image_url, featured, my_role, problem, challenges, result, screenshots, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))',
+      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, ...readCaseStudy(req.body), JSON.stringify(screenshots), projectDate]
     );
 
     let timelinePosted = false;
@@ -445,18 +463,29 @@ app.post('/api/projects', requireAuth, upload.single('image'), async (req, res) 
 });
 
 // Update a project (with image upload)
-app.put('/api/projects/:id', requireAuth, upload.single('image'), async (req, res) => {
+app.put('/api/projects/:id', requireAuth, uploadProjectImages, async (req, res) => {
   const { title, description, tags, demo_url, source_url, existing_image_url, featured } = req.body;
   if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
   const isFeatured = featured === true || featured === 'true' || featured === '1' || featured === 1;
   const projectDate = parseProjectDate(req.body.project_date);
   
   // If a new file is uploaded, use it. Otherwise, keep the existing image URL (or null if cleared).
-  const image_url = req.file ? `/uploads/${req.file.filename}` : (existing_image_url || null);
+  const image_url = uploadedUrls(req.files?.image)[0] || existing_image_url || null;
 
   try {
-    const [existing] = await pool.query('SELECT slug, image_url FROM projects WHERE id = ?', [req.params.id]);
+    const [existing] = await pool.query('SELECT slug, image_url, screenshots FROM projects WHERE id = ?', [req.params.id]);
     if (existing.length === 0) return res.status(404).json({ error: 'Project not found.' });
+
+    // The form sends back the screenshots to keep; only ones this project already has are accepted
+    const oldScreenshots = existing[0].screenshots || [];
+    const keep = req.body.existing_screenshots === undefined ? oldScreenshots : parseTagsInput(req.body.existing_screenshots);
+    const screenshots = [
+      ...oldScreenshots.filter((url) => keep.includes(url)),
+      ...uploadedUrls(req.files?.screenshots)
+    ];
+    if (screenshots.length > MAX_SCREENSHOTS) {
+      return res.status(400).json({ error: `A project can have up to ${MAX_SCREENSHOTS} screenshots.` });
+    }
 
     if (isFeatured) {
       const [countRows] = await pool.query('SELECT COUNT(*) AS cnt FROM projects WHERE featured = TRUE AND id != ?', [req.params.id]);
@@ -469,10 +498,13 @@ app.put('/api/projects/:id', requireAuth, upload.single('image'), async (req, re
     // The link stays the same when the title changes, so shared links keep working
     const slug = existing[0].slug || (await createUniqueSlug(title));
     await pool.query(
-      'UPDATE projects SET title=?, slug=?, description=?, tags=?, demo_url=?, source_url=?, image_url=?, featured=?, created_at=COALESCE(?, created_at) WHERE id=?',
-      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, projectDate, req.params.id]
+      'UPDATE projects SET title=?, slug=?, description=?, tags=?, demo_url=?, source_url=?, image_url=?, featured=?, my_role=?, problem=?, challenges=?, result=?, screenshots=?, created_at=COALESCE(?, created_at) WHERE id=?',
+      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, ...readCaseStudy(req.body), JSON.stringify(screenshots), projectDate, req.params.id]
     );
     if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
+    for (const url of oldScreenshots) {
+      if (!screenshots.includes(url)) await removeUnusedUpload(url);
+    }
 
     if (parseBoolFlag(req.body.post_to_timeline)) {
       await insertTimelinePost({
@@ -512,9 +544,9 @@ app.patch('/api/projects/:id/featured', requireAuth, async (req, res) => {
 // Delete a project
 app.delete('/api/projects/:id', requireAuth, async (req, res) => {
   try {
-    const [existing] = await pool.query('SELECT image_url FROM projects WHERE id = ?', [req.params.id]);
+    const [existing] = await pool.query('SELECT image_url, screenshots FROM projects WHERE id = ?', [req.params.id]);
     await pool.query('DELETE FROM projects WHERE id = ?', [req.params.id]);
-    await removeUnusedUpload(existing[0]?.image_url);
+    for (const url of [existing[0]?.image_url, ...(existing[0]?.screenshots || [])]) await removeUnusedUpload(url);
     res.json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
@@ -886,10 +918,34 @@ app.use((err, _req, res, next) => {
   if (err.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({ error: `File is too large. Maximum size is ${MAX_UPLOAD_MB} MB.` });
   }
-  if (err instanceof multer.MulterError) return res.status(400).json({ error: 'Invalid file upload.' });
+  if (err instanceof multer.MulterError) {
+    const tooMany = err.code === 'LIMIT_UNEXPECTED_FILE' && err.field === 'screenshots';
+    return res.status(400).json({
+      error: tooMany ? `A project can have up to ${MAX_SCREENSHOTS} screenshots.` : 'Invalid file upload.'
+    });
+  }
   if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
   sendServerError(res, err);
 });
+
+// --- DATABASE UPDATES ---
+// Adds columns that databases created from an older schema.sql do not have yet
+const PROJECT_COLUMNS = {
+  my_role: 'VARCHAR(255) NULL',
+  problem: 'TEXT NULL',
+  challenges: 'TEXT NULL',
+  result: 'TEXT NULL',
+  screenshots: 'JSON NULL'
+};
+
+const updateDatabase = async () => {
+  const [rows] = await pool.query('SHOW COLUMNS FROM projects');
+  const present = new Set(rows.map((row) => row.Field));
+  const missing = Object.keys(PROJECT_COLUMNS).filter((name) => !present.has(name));
+  if (missing.length === 0) return;
+  await pool.query(`ALTER TABLE projects ${missing.map((name) => `ADD COLUMN ${name} ${PROJECT_COLUMNS[name]}`).join(', ')}`);
+  console.log(`Added project columns: ${missing.join(', ')}`);
+};
 
 // --- FIRST ADMIN ACCOUNT ---
 // Created from ADMIN_EMAIL and ADMIN_PASSWORD only when the users table is empty
@@ -908,9 +964,20 @@ const createFirstAdmin = async () => {
 };
 
 // --- START SERVER ---
+// Keeps trying, so the server can be started before MySQL
+const prepareDatabase = async () => {
+  try {
+    await updateDatabase();
+    await createFirstAdmin();
+  } catch (err) {
+    console.error('Database is not ready, trying again in 10 seconds:', err.message);
+    setTimeout(prepareDatabase, 10_000).unref();
+  }
+};
+
 const port = Number(process.env.PORT || 8000);
 app.listen(port, (err) => {
   if (err) throw err;
   console.log(`API listening on :${port}`);
-  createFirstAdmin().catch((e) => console.error('Could not check the admin account:', e.message));
+  prepareDatabase();
 });

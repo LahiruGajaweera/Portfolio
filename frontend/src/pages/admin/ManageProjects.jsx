@@ -5,6 +5,14 @@ import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL, formatDate, resolveMediaUrl, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
+const MAX_SCREENSHOTS = 6;
+const EMPTY_CASE_STUDY = { my_role: '', problem: '', challenges: '', result: '' };
+const CASE_STUDY_TEXTS = [
+  { key: 'problem', label: 'Problem', placeholder: 'What problem did this project solve, and for whom?' },
+  { key: 'challenges', label: 'Challenges', placeholder: 'What was difficult, and how did you solve it?' },
+  { key: 'result', label: 'Result', placeholder: 'What came out of it? What did you learn?' }
+];
+
 export default function ManageProjects() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,6 +34,9 @@ export default function ManageProjects() {
   const [postToTimeline, setPostToTimeline] = useState(true);
   const [imageFile, setImageFile] = useState(null);
   const [existingImageUrl, setExistingImageUrl] = useState('');
+  const [caseStudy, setCaseStudy] = useState(EMPTY_CASE_STUDY);
+  const [keptScreenshots, setKeptScreenshots] = useState([]);
+  const [newScreenshots, setNewScreenshots] = useState([]); // { file, url }
 
   const loadProjects = async () => {
     try {
@@ -54,6 +65,31 @@ export default function ManageProjects() {
       }
     };
   }, [imageFile, previewUrl]);
+
+  const clearNewScreenshots = () => {
+    newScreenshots.forEach((shot) => URL.revokeObjectURL(shot.url));
+    setNewScreenshots([]);
+  };
+
+  const screenshotCount = keptScreenshots.length + newScreenshots.length;
+
+  const handleAddScreenshots = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = ''; // lets the same file be picked again after removing it
+    const free = MAX_SCREENSHOTS - screenshotCount;
+    setStatus(
+      files.length > free
+        ? { type: 'error', text: `A project can have up to ${MAX_SCREENSHOTS} screenshots.` }
+        : { type: '', text: '' }
+    );
+    const added = files.slice(0, free).map((file) => ({ file, url: URL.createObjectURL(file) }));
+    setNewScreenshots((prev) => [...prev, ...added]);
+  };
+
+  const handleRemoveNewScreenshot = (shot) => {
+    URL.revokeObjectURL(shot.url);
+    setNewScreenshots((prev) => prev.filter((item) => item !== shot));
+  };
 
   const favouriteCount = projects.filter((p) => Boolean(p.featured)).length;
 
@@ -85,6 +121,9 @@ export default function ManageProjects() {
     setPostToTimeline(true);
     setImageFile(null);
     setExistingImageUrl('');
+    setCaseStudy(EMPTY_CASE_STUDY);
+    setKeptScreenshots([]);
+    clearNewScreenshots();
     setIsEditing(false);
   };
 
@@ -100,6 +139,14 @@ export default function ManageProjects() {
     setFeatured(Boolean(p.featured));
     setPostToTimeline(false);
     setExistingImageUrl(p.image_url || '');
+    setCaseStudy({
+      my_role: p.my_role || '',
+      problem: p.problem || '',
+      challenges: p.challenges || '',
+      result: p.result || ''
+    });
+    setKeptScreenshots(Array.isArray(p.screenshots) ? p.screenshots : []);
+    clearNewScreenshots();
     setImageFile(null);
     setStatus({ type: '', text: '' });
     setIsEditing(true);
@@ -154,6 +201,9 @@ export default function ManageProjects() {
     if (imageFile) {
       formData.append('image', imageFile);
     }
+    Object.entries(caseStudy).forEach(([key, value]) => formData.append(key, value));
+    formData.append('existing_screenshots', JSON.stringify(keptScreenshots));
+    newScreenshots.forEach((shot) => formData.append('screenshots', shot.file));
 
     const method = editId ? 'PUT' : 'POST';
     const url = editId ? `${API_URL}/api/projects/${editId}` : `${API_URL}/api/projects`;
@@ -324,7 +374,7 @@ export default function ManageProjects() {
             <div className="border border-border p-3.5 rounded-lg bg-surface flex flex-col justify-between gap-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-[11px] text-muted uppercase tracking-wider">
-                  Project Screenshot
+                  Cover Image
                 </label>
                 {previewUrl && (
                   <button
@@ -372,6 +422,93 @@ export default function ManageProjects() {
                 </span>
               </div>
             </label>
+          </div>
+
+          {/* Case study, all optional */}
+          <div className="border-t border-border pt-4 space-y-4">
+            <div>
+              <h4 className="text-sm font-bold text-green">Project details page (optional)</h4>
+              <p className="text-[11px] text-muted mt-0.5">Anything left empty is not shown on the site.</p>
+            </div>
+
+            <div>
+              <label htmlFor="project-role" className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+                My Role
+              </label>
+              <input
+                id="project-role"
+                maxLength={255}
+                placeholder="e.g., Backend developer in a team of 4"
+                value={caseStudy.my_role}
+                onChange={(e) => setCaseStudy((prev) => ({ ...prev, my_role: e.target.value }))}
+                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+              />
+            </div>
+
+            {CASE_STUDY_TEXTS.map((field) => (
+              <div key={field.key}>
+                <label htmlFor={`project-${field.key}`} className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+                  {field.label}
+                </label>
+                <textarea
+                  id={`project-${field.key}`}
+                  rows={3}
+                  placeholder={field.placeholder}
+                  value={caseStudy[field.key]}
+                  onChange={(e) => setCaseStudy((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                  className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent resize-y"
+                />
+              </div>
+            ))}
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-[11px] text-muted uppercase tracking-wider">Screenshots</span>
+                <span className="text-[11px] text-muted">
+                  {screenshotCount}/{MAX_SCREENSHOTS}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {[
+                  ...keptScreenshots.map((url) => ({
+                    src: resolveMediaUrl(url),
+                    remove: () => setKeptScreenshots((prev) => prev.filter((item) => item !== url))
+                  })),
+                  ...newScreenshots.map((shot) => ({
+                    src: shot.url,
+                    remove: () => handleRemoveNewScreenshot(shot)
+                  }))
+                ].map((shot, index) => (
+                  <div key={shot.src} className="relative">
+                    <img
+                      src={shot.src}
+                      alt={`Screenshot ${index + 1}`}
+                      className="w-full h-24 object-cover rounded-lg border border-border"
+                    />
+                    <button
+                      type="button"
+                      onClick={shot.remove}
+                      aria-label={`Remove screenshot ${index + 1}`}
+                      className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-bg/85 border border-border text-xs text-text hover:text-red"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                {screenshotCount < MAX_SCREENSHOTS && (
+                  <label className="h-24 flex items-center justify-center rounded-lg border border-dashed border-accent/50 bg-surface text-xs text-accent font-semibold hover:bg-accent/10 cursor-pointer transition-colors">
+                    + Add images
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      onChange={handleAddScreenshots}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Modal Footer */}

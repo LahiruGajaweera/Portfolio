@@ -4,6 +4,12 @@ import { getProjects, getSettings } from '../api';
 import Footer from '../components/Footer';
 import { applySiteMeta, formatDate, hasValidUrl, resolveMediaUrl } from '../utils/site';
 
+const CASE_STUDY_SECTIONS = [
+  { key: 'problem', title: 'The problem' },
+  { key: 'challenges', title: 'Challenges' },
+  { key: 'result', title: 'Result' }
+];
+
 export default function ProjectDetailPage() {
   const { slug } = useParams();
   const [settings, setSettings] = useState(null);
@@ -93,6 +99,8 @@ export default function ProjectDetailPage() {
   }
 
   const imageUrl = resolveMediaUrl(project.image_url);
+  const sections = CASE_STUDY_SECTIONS.filter((section) => project[section.key]);
+  const screenshots = Array.isArray(project.screenshots) ? project.screenshots : [];
   const hasDemo = hasValidUrl(project.demo_url);
   const hasSource = hasValidUrl(project.source_url);
 
@@ -153,6 +161,12 @@ export default function ProjectDetailPage() {
               {project.description}
             </p>
 
+            {project.my_role && (
+              <p className="text-sm">
+                <span className="text-green">my_role:</span> <span className="text-text">{project.my_role}</span>
+              </p>
+            )}
+
             {Array.isArray(project.tags) && project.tags.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-2">
                 {project.tags.map((tag) => (
@@ -188,6 +202,43 @@ export default function ProjectDetailPage() {
                   </a>
                 )}
               </div>
+            )}
+
+            {sections.map((section) => (
+              <section key={section.key} className="pt-6 border-t border-border">
+                <h2 className="text-lg sm:text-xl font-bold mb-3">
+                  <span className="text-accent mr-2">##</span>
+                  {section.title}
+                </h2>
+                <p className="text-sm text-muted leading-relaxed whitespace-pre-line">{project[section.key]}</p>
+              </section>
+            ))}
+
+            {screenshots.length > 0 && (
+              <section className="pt-6 border-t border-border">
+                <h2 className="text-lg sm:text-xl font-bold mb-4">
+                  <span className="text-accent mr-2">##</span>
+                  Screenshots
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {screenshots.map((url, index) => (
+                    <a
+                      key={url}
+                      href={resolveMediaUrl(url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block rounded-lg overflow-hidden border border-border hover:border-accent transition-colors"
+                    >
+                      <img
+                        src={resolveMediaUrl(url)}
+                        alt={`${project.title} screenshot ${index + 1}`}
+                        loading="lazy"
+                        className="w-full aspect-video object-cover object-top"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </section>
             )}
           </div>
         </article>
