@@ -15,7 +15,7 @@ import {
 import { useConfirm } from '../../components/admin/ConfirmDialog';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { getCurrentEducations, getStudyName } from '../../utils/experience';
-import { API_URL, formatDate, hasValidUrl, resolveMediaUrl } from '../../utils/site';
+import { getProjectTags, API_URL, formatDate, hasValidUrl, resolveMediaUrl } from '../../utils/site';
 import { getTimelineCategoryMeta } from '../../utils/timeline';
 
 export default function DashboardHome() {
@@ -161,7 +161,7 @@ export default function DashboardHome() {
       bar: 'bg-green',
       border: 'hover:border-green/60',
       route: '/admin/skills',
-      hint: 'Tech stack tags'
+      hint: 'Used in your work'
     },
     {
       label: 'Certifications',
@@ -508,7 +508,7 @@ export default function DashboardHome() {
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold text-text truncate">{project.title}</div>
                       <div className="text-[11px] text-muted truncate">
-                        {Array.isArray(project.tags) ? project.tags.join(' · ') : ''}
+                        {getProjectTags(project).join(' · ')}
                       </div>
                     </div>
                     <span className="text-xs text-muted">↗</span>

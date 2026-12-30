@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { hasValidUrl, resolveMediaUrl } from '../utils/site';
+import { getProjectTags, hasValidUrl, resolveMediaUrl } from '../utils/site';
 
 export default function Projects({ projects }) {
   if (!projects || projects.length === 0) return null;
@@ -60,7 +60,7 @@ export default function Projects({ projects }) {
                   <p className="text-[13px] text-muted mb-4 line-clamp-3 flex-1">{project.description}</p>
                   
                   <div className="flex flex-wrap gap-2 mb-5">
-                    {project.tags.map(tag => (
+                    {getProjectTags(project).map(tag => (
                       <span key={tag} className="text-[12px] text-accent">
                         <span className="text-muted">[</span>{tag}<span className="text-muted">]</span>
                       </span>

@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
-import { groupSkills, isSameTag } from '../utils/site';
+import { getProjectTags, groupSkills, isSameTag } from '../utils/site';
 
 export default function Skills({ skills, projects }) {
   if (!skills || skills.length === 0) return null;
 
   const grouped = groupSkills(skills);
   const countProjects = (name) =>
-    projects.filter((p) => Array.isArray(p.tags) && p.tags.some((tag) => isSameTag(tag, name))).length;
+    projects.filter((p) => getProjectTags(p).some((tag) => isSameTag(tag, name))).length;
   const hasLinks = skills.some((skill) => countProjects(skill.name) > 0);
 
   return (

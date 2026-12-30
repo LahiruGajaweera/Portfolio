@@ -1,30 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
-import { adminFetch, getSkills } from '../../api';
+import { Link } from 'react-router-dom';
+import { adminFetch, getAllSkills } from '../../api';
 import Form from '../../components/Form';
 import { useConfirm } from '../../components/admin/ConfirmDialog';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL } from '../../utils/site';
+import { inputClass, labelClass } from '../../components/admin/formStyles';
+import { API_URL, SKILL_CATEGORIES, groupSkills } from '../../utils/site';
 
-const PRESET_CATEGORIES = ['Languages', 'Frontend', 'Backend', 'Database', 'Tools', 'DevOps'];
+const EMPTY_STATUS = { type: '', text: '' };
+const PLURALS = { project: 'projects', certification: 'certifications' };
+
+const isUsed = (skill) => Object.keys(skill.used_in).length > 0;
+
+// { project: 2, experience: 1 } -> "2 projects · 1 experience"
+const describeUse = (usedIn) =>
+  Object.entries(usedIn)
+    .map(([type, count]) => `${count} ${count > 1 ? PLURALS[type] || type : type}`)
+    .join(' · ');
 
 export default function ManageSkills() {
   const confirm = useConfirm();
   const [skills, setSkills] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [editId, setEditId] = useState(null);
-  const [category, setCategory] = useState('Languages');
-  const [name, setName] = useState('');
+  const [editing, setEditing] = useState(null); // the skill in the open form
+  const [category, setCategory] = useState('');
   const [displayOrder, setDisplayOrder] = useState('0');
-  const [postToTimeline, setPostToTimeline] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState({ type: '', text: '' });
+  const [status, setStatus] = useState(EMPTY_STATUS);
 
   const loadSkills = async () => {
     try {
-      const data = await getSkills();
+      const data = await getAllSkills();
       setSkills(Array.isArray(data) ? data : []);
     } catch {
       setStatus({ type: 'error', text: 'Failed to load skills.' });
@@ -37,56 +45,29 @@ export default function ManageSkills() {
     loadSkills();
   }, []);
 
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setEditId(null);
-    setName('');
-    setDisplayOrder('0');
-    setPostToTimeline(true);
-  };
-
-  const openModal = (initialCategory = 'Languages') => {
-    setEditId(null);
-    setCategory(initialCategory);
-    setName('');
-    setDisplayOrder('0');
-    setPostToTimeline(true);
-    setStatus({ type: '', text: '' });
-    setIsModalOpen(true);
-  };
+  const closeModal = () => setEditing(null);
 
   const handleEdit = (skill) => {
-    setEditId(skill.id);
+    setEditing(skill);
     setCategory(skill.category);
-    setName(skill.name);
     setDisplayOrder(String(skill.display_order ?? 0));
-    setPostToTimeline(false);
-    setStatus({ type: '', text: '' });
-    setIsModalOpen(true);
+    setStatus(EMPTY_STATUS);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
-    setStatus({ type: '', text: '' });
+    setStatus(EMPTY_STATUS);
     try {
-      const res = await adminFetch(editId ? `${API_URL}/api/skills/${editId}` : `${API_URL}/api/skills`, {
-        method: editId ? 'PUT' : 'POST',
+      const res = await adminFetch(`${API_URL}/api/skills/${editing.id}`, {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          category,
-          name,
-          display_order: Number(displayOrder) || 0,
-          post_to_timeline: postToTimeline
-        })
+        body: JSON.stringify({ category, display_order: Number(displayOrder) || 0 })
       });
       if (res.ok) {
-        const text = editId
-          ? `Updated "${name.trim()}".`
-          : `Added "${name.trim()}" to ${category.trim()}.`;
         closeModal();
         await loadSkills();
-        setStatus({ type: 'success', text });
+        setStatus({ type: 'success', text: `Updated "${editing.name}".` });
       } else {
         const data = await res.json().catch(() => ({}));
         setStatus({ type: 'error', text: data.error || 'Failed to save skill.' });
@@ -98,146 +79,101 @@ export default function ManageSkills() {
     }
   };
 
-  const handleDelete = async (id, skillName) => {
+  const handleDelete = async (skill) => {
     const ok = await confirm({
-      title: `Remove "${skillName}"?`,
-      text: 'This skill will be removed from your site. You can restore it from the Recycle Bin.',
+      title: `Remove "${skill.name}"?`,
+      text: 'It is not used anywhere, so your site does not show it. You can restore it from the Recycle Bin.',
       action: 'Remove'
     });
     if (!ok) return;
-    setStatus({ type: '', text: '' });
-    const res = await adminFetch(`${API_URL}/api/skills/${id}`, {
-      method: 'DELETE'
-    }).catch(() => null);
+    setStatus(EMPTY_STATUS);
+    const res = await adminFetch(`${API_URL}/api/skills/${skill.id}`, { method: 'DELETE' }).catch(() => null);
     if (res?.ok) {
       await loadSkills();
-      setStatus({ type: 'success', text: `"${skillName}" moved to the Recycle Bin.` });
+      setStatus({ type: 'success', text: `"${skill.name}" moved to the Recycle Bin.` });
     } else {
-      setStatus({ type: 'error', text: 'Failed to remove skill.' });
+      const data = await res?.json().catch(() => ({}));
+      setStatus({ type: 'error', text: data?.error || 'Failed to remove skill.' });
     }
   };
 
   const filteredSkills = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return skills;
-    return skills.filter(
-      (s) =>
-        s.name?.toLowerCase().includes(q) ||
-        s.category?.toLowerCase().includes(q)
-    );
+    return skills.filter((s) => s.name.toLowerCase().includes(q) || s.category.toLowerCase().includes(q));
   }, [skills, search]);
 
-  const grouped = useMemo(() => {
-    return filteredSkills.reduce((acc, skill) => {
-      if (!acc[skill.category]) acc[skill.category] = [];
-      acc[skill.category].push(skill);
-      return acc;
-    }, {});
-  }, [filteredSkills]);
-
-  const allCategoryCount = useMemo(() => {
-    return new Set(skills.map((s) => s.category)).size;
-  }, [skills]);
-
-  const existingCategories = useMemo(() => {
-    return Array.from(new Set([...PRESET_CATEGORIES, ...skills.map((s) => s.category)]));
-  }, [skills]);
+  const usedSkills = filteredSkills.filter(isUsed);
+  const unusedSkills = filteredSkills.filter((skill) => !isUsed(skill));
+  const shownCount = skills.filter(isUsed).length;
+  const categories = Array.from(new Set([...SKILL_CATEGORIES, ...skills.map((s) => s.category)]));
 
   return (
     <div className="w-full space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-accent">Skills</h2>
-          <p className="text-xs text-muted mt-1">
-            Total skills: <span className="text-green font-bold">{skills.length}</span> across{' '}
-            <span className="text-accent font-bold">{allCategoryCount}</span> categories
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => openModal(existingCategories[0] || 'Languages')}
-          className="bg-accent text-bg font-bold px-4 py-2 rounded text-sm hover:opacity-90 transition-opacity"
-        >
-          + Add New Skill
-        </button>
+      <div>
+        <h2 className="text-2xl font-bold text-accent">Skills</h2>
+        <p className="text-xs text-muted mt-1">
+          <span className="text-green font-bold">{shownCount}</span> shown on your site
+        </p>
       </div>
 
-      {!isModalOpen && (
-        <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
-      )}
+      <p className="bg-card border border-border rounded-lg px-4 py-3 text-xs text-muted leading-relaxed">
+        Skills are added from your work. Write them in a{' '}
+        <Link to="/admin/projects" className="text-accent hover:underline">project</Link>,{' '}
+        <Link to="/admin/experience" className="text-accent hover:underline">experience</Link>,{' '}
+        <Link to="/admin/education" className="text-accent hover:underline">education</Link> or{' '}
+        <Link to="/admin/certifications" className="text-accent hover:underline">certification</Link>, and they appear
+        here. You can change the category and order.
+      </p>
 
-      {/* Add / Edit Skill Modal */}
+      {!editing && <StatusBanner status={status} onDismiss={() => setStatus(EMPTY_STATUS)} />}
+
       <AdminModal
-        open={isModalOpen}
+        open={Boolean(editing)}
         onClose={closeModal}
         status={status}
         maxWidth="max-w-xl"
-        title={editId ? 'Edit Skill' : 'Add New Skill'}
-        subtitle="Choose a category or type a new one. Press Esc or ✕ to close."
+        title={`Edit ${editing?.name}`}
+        subtitle="To change the name, edit the items that use this skill."
       >
         <Form onSubmit={handleSubmit} onInvalid={(text) => setStatus({ type: 'error', text })} className="p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+              <label htmlFor="skill-category" className={labelClass}>
                 Category <span className="text-red">*</span>
               </label>
               <input
+                id="skill-category"
                 required
+                maxLength={100}
                 list="skill-categories"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 placeholder="e.g., Frontend"
-                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+                className={inputClass}
               />
               <datalist id="skill-categories">
-                {existingCategories.map((cat) => (
-                  <option key={cat} value={cat} />
+                {categories.map((name) => (
+                  <option key={name} value={name} />
                 ))}
               </datalist>
+              <p className="text-[11px] text-muted mt-1">Choose one or type a new one.</p>
             </div>
 
             <div>
-              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
+              <label htmlFor="skill-order" className={labelClass}>
                 Display Order
               </label>
               <input
+                id="skill-order"
                 type="number"
                 value={displayOrder}
                 onChange={(e) => setDisplayOrder(e.target.value)}
-                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text focus:outline-none focus:border-accent"
+                className={inputClass}
               />
+              <p className="text-[11px] text-muted mt-1">Smaller numbers come first.</p>
             </div>
           </div>
-
-          <div>
-            <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-              Skill Name <span className="text-red">*</span>
-            </label>
-            <input
-              required
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Docker, TypeScript, Redis"
-              className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-            />
-          </div>
-
-          {!editId && (
-            <label className="flex items-center gap-3 bg-surface border border-border p-3 rounded-lg cursor-pointer hover:border-accent/50 transition-colors">
-              <input
-                type="checkbox"
-                checked={postToTimeline}
-                onChange={(e) => setPostToTimeline(e.target.checked)}
-                className="w-4 h-4 accent-[#22D3EE] shrink-0"
-              />
-              <span className="text-xs text-text">
-                Also post &quot;Learned {name.trim() || 'skill'}&quot; to Journey Timeline
-              </span>
-            </label>
-          )}
 
           <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
             <button
@@ -252,86 +188,93 @@ export default function ManageSkills() {
               disabled={saving}
               className="bg-accent text-bg font-bold px-6 py-2 rounded-lg text-sm hover:opacity-90 disabled:opacity-60"
             >
-              {saving ? 'Saving...' : editId ? 'Update Skill' : 'Save Skill'}
+              {saving ? 'Saving...' : 'Update Skill'}
             </button>
           </div>
         </Form>
       </AdminModal>
 
-      {/* Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search skills by name or category..."
-          className="w-full sm:max-w-sm bg-card border border-border rounded-lg px-3.5 py-2 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-accent"
-        />
-        {search && (
-          <span className="text-xs text-muted">
-            Showing {filteredSkills.length} of {skills.length}
-          </span>
-        )}
-      </div>
-
-      {/* Grouped Skills View */}
-      {loading ? (
-        <div className="bg-card border border-border rounded-xl p-8 text-center text-muted text-sm">
-          Loading skills...
+      {skills.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search skills by name or category..."
+            className="w-full sm:max-w-sm bg-card border border-border rounded-lg px-3.5 py-2 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-accent"
+          />
+          {search && (
+            <span className="text-xs text-muted">
+              Showing {filteredSkills.length} of {skills.length}
+            </span>
+          )}
         </div>
-      ) : Object.keys(grouped).length === 0 ? (
+      )}
+
+      {loading || filteredSkills.length === 0 ? (
         <div className="bg-card border border-border rounded-xl p-8 text-center text-muted text-sm">
-          {search ? 'No skills match your search.' : 'No skills added yet.'}
+          {loading
+            ? 'Loading skills...'
+            : search
+              ? 'No skills match your search.'
+              : 'No skills yet. Add a project with its technologies to see them here.'}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {Object.entries(grouped).map(([cat, items]) => (
-            <div key={cat} className="bg-card border border-border rounded-xl p-5">
-              <div className="flex items-center justify-between gap-2 border-b border-border pb-3 mb-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+          {Object.entries(groupSkills(usedSkills)).map(([name, items]) => (
+            <div key={name} className="bg-card border border-border rounded-xl p-5">
+              <div className="flex items-center justify-between gap-2 border-b border-border pb-3 mb-2">
                 <h3 className="text-sm font-bold text-accent uppercase tracking-wider">
                   <span className="text-green mr-1.5">$</span>
-                  {cat}
+                  {name}
                 </h3>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-muted">{items.length}</span>
-                  <button
-                    type="button"
-                    onClick={() => openModal(cat)}
-                    className="text-[11px] text-accent hover:underline font-semibold"
-                  >
-                    + Add
-                  </button>
-                </div>
+                <span className="text-xs text-muted">{items.length}</span>
               </div>
-
-              <div className="flex flex-wrap gap-2.5">
+              <ul>
                 {items.map((skill) => (
-                  <span
-                    key={skill.id}
-                    className="inline-flex items-center gap-2 bg-surface border border-border rounded-lg px-3 py-1.5 text-xs text-text"
-                  >
+                  <li key={skill.id} className="flex items-center justify-between gap-3 py-2 border-b border-border/50 last:border-0">
+                    <div className="min-w-0">
+                      <div className="text-sm text-text break-words">{skill.name}</div>
+                      <div className="text-[11px] text-green">{describeUse(skill.used_in)}</div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => handleEdit(skill)}
-                      title={`Edit ${skill.name}`}
-                      className="hover:text-accent transition-colors"
+                      aria-label={`Edit ${skill.name}`}
+                      className="px-2 py-1 text-xs text-accent hover:underline"
                     >
-                      {skill.name}
+                      Edit
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(skill.id, skill.name)}
-                      title={`Delete ${skill.name}`}
-                      aria-label={`Delete ${skill.name}`}
-                      className="-my-1 -mr-2 px-2 py-1 text-sm text-muted hover:text-red font-bold transition-colors"
-                    >
-                      ×
-                    </button>
-                  </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           ))}
+        </div>
+      )}
+
+      {unusedSkills.length > 0 && (
+        <div className="bg-card border border-dashed border-border rounded-xl p-5">
+          <h3 className="text-sm font-bold text-muted">Not shown on your site</h3>
+          <p className="text-[11px] text-muted mt-1 mb-4">Nothing uses these skills now. They come back when you use them again.</p>
+          <div className="flex flex-wrap gap-2.5">
+            {unusedSkills.map((skill) => (
+              <span
+                key={skill.id}
+                className="inline-flex items-center gap-2 bg-surface border border-border rounded-lg px-3 py-1.5 text-xs text-muted"
+              >
+                {skill.name}
+                <button
+                  type="button"
+                  onClick={() => handleDelete(skill)}
+                  aria-label={`Remove ${skill.name}`}
+                  className="-my-1 -mr-2 px-2 py-1 text-sm hover:text-red font-bold transition-colors"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
         </div>
       )}
     </div>

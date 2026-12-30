@@ -70,6 +70,17 @@ export function groupSkills(skills) {
   }, {});
 }
 
+export const SKILL_CATEGORIES = ['Languages', 'Frontend', 'Backend', 'Database', 'Tools', 'DevOps', 'Soft Skills', 'Other'];
+
+/**
+ * The technologies of a project (which are also skills), then its other tags.
+ */
+export function getProjectTags(project) {
+  const technologies = project.technologies || [];
+  const others = (project.tags || []).filter((tag) => !technologies.some((name) => isSameTag(name, tag)));
+  return [...technologies, ...others];
+}
+
 /**
  * "React, Node.js" -> ['React', 'Node.js']
  */

@@ -320,11 +320,6 @@ app.get('/api/settings', async (_req, res) => {
   res.json(rows[0]);
 });
 
-app.get('/api/skills', async (_req, res) => {
-  const [rows] = await pool.query('SELECT * FROM skills ORDER BY category, display_order, id');
-  res.json(rows);
-});
-
 const TIMELINE_CATEGORIES = new Set(['skill', 'certification', 'achievement', 'project', 'milestone']);
 
 const parseBoolFlag = (val) => val === true || val === 'true' || val === '1' || val === 1;
@@ -393,52 +388,112 @@ const insertTimelinePost = async ({
   return result.affectedRows > 0;
 };
 
-app.post('/api/skills', requireAuth, async (req, res) => {
-  const category = typeof req.body.category === 'string' ? req.body.category.trim() : '';
-  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-  const displayOrder = Number.isFinite(Number(req.body.display_order)) ? Number(req.body.display_order) : 0;
+// --- SKILL ROUTES ---
+// A skill comes from the projects, experience, education and certifications that use it.
+// The skills table only keeps its category and order.
 
-  if (!category || !name) {
-    return res.status(400).json({ error: 'Category and skill name are required.' });
-  }
+const MAX_SKILL_LENGTH = 100;
 
-  try {
-    await pool.query(
-      'INSERT INTO skills (category, name, display_order) VALUES (?, ?, ?)',
-      [category, name, displayOrder]
-    );
+// Compares names loosely, so "Node.js" and "NodeJS" are one skill, but C, C++ and C# are not
+const skillKey = (name) =>
+  name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}+#]/gu, '') || name.toLowerCase();
 
-    if (parseBoolFlag(req.body.post_to_timeline)) {
-      await insertTimelinePost({
-        onlyOnce: true,
-        title: `Learned ${name}`,
-        content: `Added ${name} under ${category} to my technical stack.`,
-        category: 'skill',
-        eventDate: todayIsoDate(),
-        tags: [category, name]
-      });
+// The skills of a form, each one once
+const readSkills = (input) => {
+  const names = parseTagsInput(input).map((name) => name.slice(0, MAX_SKILL_LENGTH).trim());
+  return names.filter((name, i) => names.findIndex((other) => skillKey(other) === skillKey(name)) === i);
+};
+
+// Every skill that is used on the site: key -> { name, used_in: { project: 2, experience: 1 } }
+const getUsedSkills = async () => {
+  const [[projects], [experiences], [educations], [certifications]] = await Promise.all([
+    pool.query('SELECT technologies AS skills FROM projects ORDER BY id'),
+    pool.query('SELECT positions FROM experiences ORDER BY id'),
+    pool.query('SELECT skills FROM educations ORDER BY id'),
+    pool.query('SELECT skills FROM certifications ORDER BY id')
+  ]);
+  const used = new Map();
+  const add = (type, items) => {
+    for (const names of items) {
+      // readSkills makes a skill count once for each item
+      for (const name of readSkills(names)) {
+        const key = skillKey(name);
+        if (!used.has(key)) used.set(key, { name, used_in: {} });
+        const { used_in } = used.get(key);
+        used_in[type] = (used_in[type] || 0) + 1;
+      }
     }
+  };
+  add('project', projects.map((row) => row.skills));
+  add('experience', experiences.map((row) => row.positions.flatMap((position) => position.skills || [])));
+  add('education', educations.map((row) => row.skills));
+  add('certification', certifications.map((row) => row.skills));
+  return used;
+};
 
-    res.status(201).json({ ok: true });
-  } catch (err) {
-    sendServerError(res, err);
+const readSkillCategories = (input) => {
+  let categories = {};
+  try {
+    categories = JSON.parse(input);
+  } catch {
+    // none were sent
   }
+  return new Map(
+    Object.entries(categories || {}).flatMap(([name, category]) => {
+      const text = cleanText(category);
+      return text ? [[skillKey(name), text.slice(0, 100)]] : [];
+    })
+  );
+};
+
+const addMissingSkills = async (categories) => {
+  const [rows] = await pool.query('SELECT name FROM skills');
+  const known = new Set(rows.map((row) => skillKey(row.name)));
+  const missing = [...(await getUsedSkills())].filter(([key]) => !known.has(key));
+  if (missing.length === 0) return;
+  await pool.query('INSERT INTO skills (category, name) VALUES ?', [
+    missing.map(([key, { name }]) => [categories.get(key) || 'Other', name])
+  ]);
+};
+
+// Gives new skills a row with the category chosen in the form. Runs one at a time, so two saves
+// cannot add the same skill twice. A failure must not fail the save; the next one tries again.
+let lastSync = Promise.resolve();
+const syncSkills = (categories) => {
+  lastSync = lastSync
+    .then(() => addMissingSkills(readSkillCategories(categories)))
+    .catch((err) => console.error('Could not update the skills:', err.message));
+  return lastSync;
+};
+
+const listSkills = async () => {
+  const [rows] = await pool.query('SELECT * FROM skills ORDER BY category, display_order, id');
+  const used = await getUsedSkills();
+  return rows.map((row) => ({ ...row, used_in: used.get(skillKey(row.name))?.used_in || {} }));
+};
+
+const isUsed = (skill) => Object.keys(skill.used_in).length > 0;
+
+// The site shows only skills that something on it proves
+app.get('/api/skills', async (_req, res) => {
+  res.json((await listSkills()).filter(isUsed));
+});
+
+app.get('/api/skills/all', requireAuth, async (_req, res) => {
+  res.json(await listSkills());
 });
 
 app.put('/api/skills/:id', requireAuth, async (req, res) => {
-  const category = typeof req.body.category === 'string' ? req.body.category.trim() : '';
-  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const category = cleanText(req.body.category);
   const displayOrder = Number.isFinite(Number(req.body.display_order)) ? Number(req.body.display_order) : 0;
-
-  if (!category || !name) {
-    return res.status(400).json({ error: 'Category and skill name are required.' });
-  }
+  if (!category) return res.status(400).json({ error: 'Category is required.' });
 
   try {
-    const [result] = await pool.query(
-      'UPDATE skills SET category = ?, name = ?, display_order = ? WHERE id = ?',
-      [category, name, displayOrder, req.params.id]
-    );
+    const [result] = await pool.query('UPDATE skills SET category = ?, display_order = ? WHERE id = ?', [
+      category,
+      displayOrder,
+      req.params.id
+    ]);
     if (result.affectedRows === 0) return res.status(404).json({ error: 'Skill not found.' });
     res.json({ ok: true });
   } catch (err) {
@@ -446,7 +501,15 @@ app.put('/api/skills/:id', requireAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/skills/:id', requireAuth, moveToBin('skill'));
+const refuseUsedSkill = async (req, res, next) => {
+  const skill = (await listSkills()).find((item) => item.id === Number(req.params.id));
+  if (skill && isUsed(skill)) {
+    return res.status(409).json({ error: `"${skill.name}" is still used. Remove it from the items that use it first.` });
+  }
+  next();
+};
+
+app.delete('/api/skills/:id', requireAuth, refuseUsedSkill, moveToBin('skill'));
 
 app.get('/api/projects', async (_req, res) => {
   const [rows] = await pool.query('SELECT * FROM projects ORDER BY created_at DESC, display_order ASC, id DESC');
@@ -484,7 +547,9 @@ const uploadedUrls = (files = []) => files.map((file) => `/uploads/${file.filena
 
 // Create a project (with image upload)
 app.post('/api/projects', requireAuth, uploadProjectImages, async (req, res) => {
-  const { title, description, tags, demo_url, source_url, featured } = req.body;
+  const { title, description, demo_url, source_url, featured } = req.body;
+  const technologies = readSkills(req.body.technologies);
+  const tags = parseTagsInput(req.body.tags);
   if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
   const isFeatured = featured === true || featured === 'true' || featured === '1' || featured === 1;
   const projectDate = parseProjectDate(req.body.project_date);
@@ -501,14 +566,13 @@ app.post('/api/projects', requireAuth, uploadProjectImages, async (req, res) => 
       }
     }
 
-    // When sending FormData, the tags array comes in as a string, so we parse it
-    const parsedTags = typeof tags === 'string' ? JSON.parse(tags) : tags;
     const slug = await createUniqueSlug(title);
 
     await pool.query(
-      'INSERT INTO projects (title, slug, description, tags, demo_url, source_url, image_url, featured, my_role, problem, challenges, result, screenshots, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))',
-      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, ...readCaseStudy(req.body), JSON.stringify(screenshots), projectDate]
+      'INSERT INTO projects (title, slug, description, technologies, tags, demo_url, source_url, image_url, featured, my_role, problem, challenges, result, screenshots, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))',
+      [title, slug, description, JSON.stringify(technologies), JSON.stringify(tags), demo_url, source_url, image_url, isFeatured, ...readCaseStudy(req.body), JSON.stringify(screenshots), projectDate]
     );
+    await syncSkills(req.body.skill_categories);
 
     let timelinePosted = false;
     if (parseBoolFlag(req.body.post_to_timeline)) {
@@ -518,7 +582,7 @@ app.post('/api/projects', requireAuth, uploadProjectImages, async (req, res) => 
         content: description,
         category: 'project',
         eventDate: projectDate ? req.body.project_date : todayIsoDate(),
-        tags: Array.isArray(parsedTags) ? parsedTags : [],
+        tags: [...technologies, ...tags],
         imageUrl: image_url,
         linkUrl: demo_url || source_url || null
       });
@@ -532,7 +596,9 @@ app.post('/api/projects', requireAuth, uploadProjectImages, async (req, res) => 
 
 // Update a project (with image upload)
 app.put('/api/projects/:id', requireAuth, uploadProjectImages, async (req, res) => {
-  const { title, description, tags, demo_url, source_url, existing_image_url, featured } = req.body;
+  const { title, description, demo_url, source_url, existing_image_url, featured } = req.body;
+  const technologies = readSkills(req.body.technologies);
+  const tags = parseTagsInput(req.body.tags);
   if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'Title is required.' });
   const isFeatured = featured === true || featured === 'true' || featured === '1' || featured === 1;
   const projectDate = parseProjectDate(req.body.project_date);
@@ -566,13 +632,13 @@ app.put('/api/projects/:id', requireAuth, uploadProjectImages, async (req, res) 
       }
     }
 
-    const parsedTags = typeof tags === 'string' ? JSON.parse(tags) : tags;
     // The link stays the same when the title changes, so shared links keep working
     const slug = existing[0].slug || (await createUniqueSlug(title));
     await pool.query(
-      'UPDATE projects SET title=?, slug=?, description=?, tags=?, demo_url=?, source_url=?, image_url=?, featured=?, my_role=?, problem=?, challenges=?, result=?, screenshots=?, created_at=COALESCE(?, created_at) WHERE id=?',
-      [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, ...readCaseStudy(req.body), JSON.stringify(screenshots), projectDate, req.params.id]
+      'UPDATE projects SET title=?, slug=?, description=?, technologies=?, tags=?, demo_url=?, source_url=?, image_url=?, featured=?, my_role=?, problem=?, challenges=?, result=?, screenshots=?, created_at=COALESCE(?, created_at) WHERE id=?',
+      [title, slug, description, JSON.stringify(technologies), JSON.stringify(tags), demo_url, source_url, image_url, isFeatured, ...readCaseStudy(req.body), JSON.stringify(screenshots), projectDate, req.params.id]
     );
+    await syncSkills(req.body.skill_categories);
     for (const url of oldImages) {
       if (url !== image_url && !screenshots.includes(url)) await removeUnusedUpload(url);
     }
@@ -583,7 +649,7 @@ app.put('/api/projects/:id', requireAuth, uploadProjectImages, async (req, res) 
         content: description,
         category: 'project',
         eventDate: todayIsoDate(),
-        tags: Array.isArray(parsedTags) ? parsedTags : [],
+        tags: [...technologies, ...tags],
         imageUrl: image_url,
         linkUrl: demo_url || source_url || null
       });
@@ -694,7 +760,7 @@ const readCertification = (body) => {
     expiry_date: cleanText(body.expiry_date),
     credential_id: cleanText(body.credential_id),
     credential_url: cleanText(body.credential_url),
-    skills: parseTagsInput(body.skills)
+    skills: readSkills(body.skills)
   };
   let error = null;
   if (!cert.title || !cert.issuer) error = 'Certification title and issuer are required.';
@@ -722,6 +788,7 @@ app.post('/api/certifications', requireAuth, upload.single('image'), async (req,
   const image_url = req.file ? `/uploads/${req.file.filename}` : null;
   try {
     await pool.query('INSERT INTO certifications SET ?', [{ ...cert, skills: JSON.stringify(cert.skills), image_url }]);
+    await syncSkills(req.body.skill_categories);
     const timelinePosted =
       parseBoolFlag(req.body.post_to_timeline) && (await postCertificationToTimeline(cert, image_url));
     res.json({ ok: true, timeline_posted: timelinePosted });
@@ -739,6 +806,7 @@ app.put('/api/certifications/:id', requireAuth, upload.single('image'), async (r
       { ...cert, skills: JSON.stringify(cert.skills), image_url },
       req.params.id
     ]);
+    await syncSkills(req.body.skill_categories);
     if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
     const timelinePosted =
       parseBoolFlag(req.body.post_to_timeline) && (await postCertificationToTimeline(cert, image_url));
@@ -788,7 +856,7 @@ const readExperience = (body) => {
       start: item.start,
       end,
       description: cleanText(item.description),
-      skills: parseTagsInput(item.skills)
+      skills: readSkills(item.skills)
     });
   }
   experience.positions.sort(comparePositions);
@@ -838,6 +906,7 @@ app.post('/api/experiences', requireAuth, upload.single('image'), async (req, re
         { ...experience, positions: JSON.stringify(experience.positions), image_url }
       ]);
     });
+    await syncSkills(req.body.skill_categories);
     const timelinePosted =
       parseBoolFlag(req.body.post_to_timeline) && (await postExperienceToTimeline(experience, image_url));
     res.status(201).json({ ok: true, timeline_posted: timelinePosted });
@@ -855,6 +924,7 @@ app.put('/api/experiences/:id', requireAuth, upload.single('image'), async (req,
       { ...experience, positions: JSON.stringify(experience.positions), image_url },
       req.params.id
     ]);
+    await syncSkills(req.body.skill_categories);
     if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
     const timelinePosted =
       parseBoolFlag(req.body.post_to_timeline) && (await postExperienceToTimeline(experience, image_url));
@@ -876,7 +946,7 @@ const readEducation = (body) => {
     start_month: cleanText(body.start_month),
     end_month: cleanText(body.end_month),
     description: cleanText(body.description),
-    skills: parseTagsInput(body.skills)
+    skills: readSkills(body.skills)
   };
   const { school, start_month: start, end_month: end } = education;
   let error = null;
@@ -917,6 +987,7 @@ app.post('/api/educations', requireAuth, upload.single('image'), async (req, res
     await pool.query('INSERT INTO educations SET ?', [
       { ...education, skills: JSON.stringify(education.skills), image_url }
     ]);
+    await syncSkills(req.body.skill_categories);
     const timelinePosted =
       parseBoolFlag(req.body.post_to_timeline) && (await postEducationToTimeline(education, image_url));
     res.status(201).json({ ok: true, timeline_posted: timelinePosted });
@@ -934,6 +1005,7 @@ app.put('/api/educations/:id', requireAuth, upload.single('image'), async (req, 
       { ...education, skills: JSON.stringify(education.skills), image_url },
       req.params.id
     ]);
+    await syncSkills(req.body.skill_categories);
     if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
     const timelinePosted =
       parseBoolFlag(req.body.post_to_timeline) && (await postEducationToTimeline(education, image_url));
@@ -1233,11 +1305,16 @@ app.post('/api/recycle-bin/:id/restore', requireAuth, async (req, res) => {
         }
       }
 
-      await connection.query('INSERT INTO ?? SET ?', [BIN_TABLES[item_type], toRow(data)]);
+      // A removed skill may have come back through a project; it must not be there twice
+      const [skills] = item_type === 'skill' ? await connection.query('SELECT name FROM skills') : [[]];
+      if (!skills.some((skill) => skillKey(skill.name) === skillKey(data.name))) {
+        await connection.query('INSERT INTO ?? SET ?', [BIN_TABLES[item_type], toRow(data)]);
+      }
       await connection.query('DELETE FROM recycle_bin WHERE id = ?', [req.params.id]);
       return { ok: true, favourite_removed: favouriteRemoved };
     });
     if (!result) return res.status(404).json({ error: 'This item is no longer in the recycle bin.' });
+    await syncSkills();
     res.json(result);
   } catch (err) {
     sendServerError(res, err);
@@ -1288,6 +1365,7 @@ app.use((err, _req, res, next) => {
 // Adds the tables and columns that databases created from an older schema.sql do not have yet
 const ADDED_COLUMNS = {
   projects: {
+    technologies: 'JSON NULL',
     my_role: 'VARCHAR(255) NULL',
     problem: 'TEXT NULL',
     challenges: 'TEXT NULL',
@@ -1383,6 +1461,7 @@ const createFirstAdmin = async () => {
 const prepareDatabase = async () => {
   try {
     await updateDatabase();
+    await syncSkills();
     await createFirstAdmin();
   } catch (err) {
     console.error('Database is not ready, trying again in 10 seconds:', err.message);

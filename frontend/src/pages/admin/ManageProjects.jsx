@@ -3,8 +3,9 @@ import { adminFetch, getProjects } from '../../api';
 import Form from '../../components/Form';
 import { useConfirm } from '../../components/admin/ConfirmDialog';
 import AdminModal from '../../components/admin/AdminModal';
+import SkillsField from '../../components/admin/SkillsField';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, formatDate, resolveMediaUrl, toDateInput } from '../../utils/site';
+import { API_URL, formatDate, getProjectTags, resolveMediaUrl, splitTags, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
 const MAX_IMAGES = 7; // the cover and 6 screenshots
@@ -28,6 +29,8 @@ export default function ManageProjects() {
   const [editId, setEditId] = useState(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [technologies, setTechnologies] = useState('');
+  const [skillCategories, setSkillCategories] = useState({}); // of the technologies that are new
   const [tags, setTags] = useState('');
   const [demoUrl, setDemoUrl] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -93,9 +96,7 @@ export default function ManageProjects() {
     const q = search.trim().toLowerCase();
     if (!q) return projects;
     return projects.filter((p) => {
-      const tagMatch = Array.isArray(p.tags)
-        ? p.tags.some((t) => String(t).toLowerCase().includes(q))
-        : false;
+      const tagMatch = getProjectTags(p).some((t) => String(t).toLowerCase().includes(q));
       return (
         p.title?.toLowerCase().includes(q) ||
         p.slug?.toLowerCase().includes(q) ||
@@ -108,6 +109,8 @@ export default function ManageProjects() {
     setEditId(null);
     setTitle('');
     setDescription('');
+    setTechnologies('');
+    setSkillCategories({});
     setTags('');
     setDemoUrl('');
     setSourceUrl('');
@@ -124,7 +127,9 @@ export default function ManageProjects() {
     setEditId(p.id);
     setTitle(p.title);
     setDescription(p.description);
-    setTags(Array.isArray(p.tags) ? p.tags.join(', ') : '');
+    setTechnologies((p.technologies || []).join(', '));
+    setSkillCategories({});
+    setTags((p.tags || []).join(', '));
     setDemoUrl(p.demo_url || '');
     setSourceUrl(p.source_url || '');
     setProjectDate(toDateInput(p.created_at));
@@ -173,15 +178,15 @@ export default function ManageProjects() {
     setSaving(true);
     setStatus({ type: '', text: '' });
 
-    const tagsArray = tags.split(',').map((t) => t.trim()).filter(Boolean);
-
     const [cover, ...screenshots] = images;
 
     // Use FormData instead of JSON so we can send the image files
     const formData = new FormData();
     formData.append('title', title);
     formData.append('description', description);
-    formData.append('tags', JSON.stringify(tagsArray)); // Send as JSON string
+    formData.append('technologies', JSON.stringify(splitTags(technologies)));
+    formData.append('skill_categories', JSON.stringify(skillCategories));
+    formData.append('tags', JSON.stringify(splitTags(tags)));
     formData.append('demo_url', demoUrl);
     formData.append('source_url', sourceUrl);
     // Sent only when changed, so an untouched project keeps its exact original time
@@ -296,16 +301,26 @@ export default function ManageProjects() {
             </div>
             <div>
               <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                Tags (comma separated)
+                Other Tags (comma separated)
               </label>
               <input
-                placeholder="React, Node.js, MySQL"
+                placeholder="Full-Stack, Team Project"
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
                 className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
               />
             </div>
           </div>
+
+          <SkillsField
+            id="project-technologies"
+            label="Technologies"
+            hint="Languages, frameworks and tools you used. They are added to your Skills."
+            value={technologies}
+            onChange={setTechnologies}
+            categories={skillCategories}
+            onCategoriesChange={setSkillCategories}
+          />
 
           {/* Row 2: Description */}
           <div>
@@ -582,7 +597,7 @@ export default function ManageProjects() {
                               content: p.description,
                               category: 'project',
                               eventDate: toDateInput(p.created_at),
-                              tags: Array.isArray(p.tags) ? p.tags : [],
+                              tags: getProjectTags(p),
                               existingImageUrl: p.image_url || '',
                               linkUrl: p.demo_url || p.source_url || ''
                             });

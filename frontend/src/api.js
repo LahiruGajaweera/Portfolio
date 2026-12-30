@@ -17,6 +17,8 @@ export const adminFetch = async (url, options = {}) => {
 
 export const getSettings = () => fetch(`${API_URL}/api/settings`, fetchOptions).then(readJson);
 export const getSkills = () => fetch(`${API_URL}/api/skills`, fetchOptions).then(readJson);
+// Also the skills that nothing uses, which the site does not show
+export const getAllSkills = () => adminFetch(`${API_URL}/api/skills/all`).then(readJson);
 export const getProjects = () => fetch(`${API_URL}/api/projects`, fetchOptions).then(readJson);
 export const checkAuth = () => fetch(`${API_URL}/api/me`, fetchOptions).then(r => r.ok);
 export const login = (email, password) => fetch(`${API_URL}/api/login`, {

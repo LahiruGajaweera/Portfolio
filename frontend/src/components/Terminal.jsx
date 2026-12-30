@@ -176,6 +176,7 @@ export default function Terminal({ data }) {
               <span className="text-green">github:</span> <External href={settings.github_url}>repos ↗</External>
             </li>
           )}
+          <li>Or send me a message with the form at the bottom of this page.</li>
         </ul>
       )
     },

@@ -40,6 +40,7 @@ CREATE TABLE projects (
   challenges TEXT NULL,
   result TEXT NULL,
   screenshots JSON NULL,
+  technologies JSON NULL,
   tags JSON NOT NULL,
   demo_url VARCHAR(500) NULL,
   source_url VARCHAR(500) NULL,
@@ -165,10 +166,10 @@ INSERT INTO settings (
   'you@example.com', 'https://github.com/yourusername', 'https://linkedin.com/in/yourusername'
 );
 
-INSERT INTO projects (slug, title, description, tags, demo_url, source_url, display_order) VALUES
-  ('inventory-management', 'Inventory Management System', 'Full-stack web app for stock tracking with role-based access and a reporting dashboard.', '["Node.js","MySQL","Full-Stack"]', '#', '#', 1),
-  ('student-result-portal', 'Student Result Portal', 'React dashboard for students to view results with filterable tables and charts.', '["React","CSS","Data"]', '#', '#', 2),
-  ('library-management', 'Library Management (Java)', 'Desktop application built with Java and OOP principles for book lending and returns.', '["Java","OOP","Desktop"]', '#', '#', 3);
+INSERT INTO projects (slug, title, description, technologies, tags, demo_url, source_url, display_order) VALUES
+  ('inventory-management', 'Inventory Management System', 'Full-stack web app for stock tracking with role-based access and a reporting dashboard.', '["Node.js","MySQL"]', '["Full-Stack"]', '#', '#', 1),
+  ('student-result-portal', 'Student Result Portal', 'React dashboard for students to view results with filterable tables and charts.', '["React","CSS3"]', '["Data"]', '#', '#', 2),
+  ('library-management', 'Library Management (Java)', 'Desktop application built with Java and OOP principles for book lending and returns.', '["Java"]', '["OOP","Desktop"]', '#', '#', 3);
 
 INSERT INTO skills (category, name, display_order) VALUES
   ('Languages', 'Java', 1), ('Languages', 'JavaScript', 2), ('Languages', 'SQL', 3),

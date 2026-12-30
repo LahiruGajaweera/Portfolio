@@ -21,7 +21,8 @@ const EMPTY_FORM = {
   start_month: '',
   end_month: null, // null means still studying
   description: '',
-  skills: ''
+  skills: '',
+  skill_categories: {} // of the skills that are new
 };
 
 export default function ManageEducation() {
@@ -64,7 +65,8 @@ export default function ManageEducation() {
             start_month: item.start_month,
             end_month: item.end_month,
             description: item.description || '',
-            skills: (item.skills || []).join(', ')
+            skills: (item.skills || []).join(', '),
+            skill_categories: {}
           }
         : EMPTY_FORM
     );
@@ -90,7 +92,8 @@ export default function ManageEducation() {
     Object.entries({
       ...form,
       end_month: form.end_month ?? '',
-      skills: JSON.stringify(splitTags(form.skills))
+      skills: JSON.stringify(splitTags(form.skills)),
+      skill_categories: JSON.stringify(form.skill_categories)
     }).forEach(([key, value]) => formData.append(key, value));
     formData.append('post_to_timeline', postToTimeline ? 'true' : 'false');
     if (image?.file) formData.append('image', image.file);
@@ -279,7 +282,13 @@ export default function ManageEducation() {
               />
             </div>
 
-            <SkillsField id="education-skills" value={form.skills} onChange={(skills) => update({ skills })} />
+            <SkillsField
+              id="education-skills"
+              value={form.skills}
+              onChange={(skills) => update({ skills })}
+              categories={form.skill_categories}
+              onCategoriesChange={(skill_categories) => update({ skill_categories })}
+            />
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
               <label className="flex items-center gap-2 cursor-pointer text-xs text-muted hover:text-text">

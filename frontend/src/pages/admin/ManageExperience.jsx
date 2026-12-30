@@ -28,7 +28,8 @@ export default function ManageExperience() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(EMPTY_STATUS);
 
-  // The open form, or null: { id, heading, hint, company, companyUrl, image, positions, postToTimeline, leaveIds }
+  // The open form, or null:
+  // { id, heading, hint, company, companyUrl, image, positions, postToTimeline, leaveIds, skillCategories }
   const [form, setForm] = useState(null);
   const [changed, setChanged] = useState(false);
   const nextKey = useRef(1);
@@ -69,7 +70,7 @@ export default function ManageExperience() {
   };
 
   const openForm = (values) => {
-    setForm({ id: null, company: '', companyUrl: '', image: null, postToTimeline: false, leaveIds: [], ...values });
+    setForm({ id: null, company: '', companyUrl: '', image: null, postToTimeline: false, leaveIds: [], skillCategories: {}, ...values });
     setChanged(false);
     setStatus(EMPTY_STATUS);
   };
@@ -161,6 +162,7 @@ export default function ManageExperience() {
         form.positions.map(({ key, isOpen, ...position }) => ({ ...position, skills: splitTags(position.skills) }))
       )
     );
+    formData.append('skill_categories', JSON.stringify(form.skillCategories));
     formData.append('leave_ids', JSON.stringify(form.leaveIds));
     formData.append('post_to_timeline', form.postToTimeline ? 'true' : 'false');
     if (form.image?.file) formData.append('image', form.image.file);
@@ -461,6 +463,8 @@ export default function ManageExperience() {
                     id={`${id}-skills`}
                     value={position.skills}
                     onChange={(skills) => updatePosition(index, { skills })}
+                    categories={form.skillCategories}
+                    onCategoriesChange={(skillCategories) => update({ skillCategories })}
                   />
                 </fieldset>
               );

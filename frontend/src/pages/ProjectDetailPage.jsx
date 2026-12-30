@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getProjects, getSettings } from '../api';
 import Footer from '../components/Footer';
-import { applySiteMeta, formatDate, hasValidUrl, resolveMediaUrl } from '../utils/site';
+import { getProjectTags, applySiteMeta, formatDate, hasValidUrl, resolveMediaUrl } from '../utils/site';
 
 const CASE_STUDY_SECTIONS = [
   { key: 'problem', title: 'The problem' },
@@ -167,9 +167,9 @@ export default function ProjectDetailPage() {
               </p>
             )}
 
-            {Array.isArray(project.tags) && project.tags.length > 0 && (
+            {getProjectTags(project).length > 0 && (
               <div className="flex flex-wrap gap-2 pt-2">
-                {project.tags.map((tag) => (
+                {getProjectTags(project).map((tag) => (
                   <span key={tag} className="text-xs text-accent bg-bg border border-border px-2.5 py-1 rounded">
                     <span className="text-muted">[</span>
                     {tag}

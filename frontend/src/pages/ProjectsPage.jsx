@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getProjects, getSettings } from '../api';
 import Footer from '../components/Footer';
-import { applySiteMeta, formatDate, hasValidUrl, isSameTag, resolveMediaUrl } from '../utils/site';
+import { getProjectTags, applySiteMeta, formatDate, hasValidUrl, isSameTag, resolveMediaUrl } from '../utils/site';
 
 export default function ProjectsPage() {
   const [settings, setSettings] = useState(null);
@@ -37,9 +37,7 @@ export default function ProjectsPage() {
   const allTags = useMemo(() => {
     const set = new Set();
     projects.forEach((p) => {
-      if (Array.isArray(p.tags)) {
-        p.tags.forEach((tag) => set.add(tag));
-      }
+      getProjectTags(p).forEach((tag) => set.add(tag));
     });
     return ['All', ...Array.from(set)];
   }, [projects]);
@@ -53,7 +51,7 @@ export default function ProjectsPage() {
     const filtered =
       selectedTag === 'All'
         ? projects
-        : projects.filter((p) => Array.isArray(p.tags) && p.tags.some((tag) => isSameTag(tag, selectedTag)));
+        : projects.filter((p) => getProjectTags(p).some((tag) => isSameTag(tag, selectedTag)));
 
     return [...filtered].sort((a, b) => {
       const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
@@ -221,14 +219,13 @@ export default function ProjectsPage() {
 
                     <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-border/60">
                       <div className="flex flex-wrap gap-2">
-                        {Array.isArray(project.tags) &&
-                          project.tags.map((tag) => (
-                            <span key={tag} className="text-[12px] text-accent">
-                              <span className="text-muted">[</span>
-                              {tag}
-                              <span className="text-muted">]</span>
-                            </span>
-                          ))}
+                        {getProjectTags(project).map((tag) => (
+                          <span key={tag} className="text-[12px] text-accent">
+                            <span className="text-muted">[</span>
+                            {tag}
+                            <span className="text-muted">]</span>
+                          </span>
+                        ))}
                       </div>
 
                       <div className="flex flex-wrap gap-4 text-[12px]">

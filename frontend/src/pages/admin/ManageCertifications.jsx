@@ -17,7 +17,8 @@ const EMPTY_FORM = {
   expiry_date: '',
   credential_id: '',
   credential_url: '',
-  skills: ''
+  skills: '',
+  skill_categories: {} // of the skills that are new
 };
 
 export default function ManageCertifications() {
@@ -67,7 +68,8 @@ export default function ManageCertifications() {
             expiry_date: toDateInput(cert.expiry_date),
             credential_id: cert.credential_id || '',
             credential_url: cert.credential_url || '',
-            skills: (cert.skills || []).join(', ')
+            skills: (cert.skills || []).join(', '),
+            skill_categories: {}
           }
         : EMPTY_FORM
     );
@@ -91,7 +93,11 @@ export default function ManageCertifications() {
     setStatus({ type: '', text: '' });
 
     const formData = new FormData();
-    Object.entries({ ...form, skills: JSON.stringify(splitTags(form.skills)) }).forEach(([key, value]) => formData.append(key, value));
+    Object.entries({
+      ...form,
+      skills: JSON.stringify(splitTags(form.skills)),
+      skill_categories: JSON.stringify(form.skill_categories)
+    }).forEach(([key, value]) => formData.append(key, value));
     formData.append('post_to_timeline', postToTimeline ? 'true' : 'false');
     if (image?.file) formData.append('image', image.file);
     else if (!image) formData.append('remove_image', 'true');
@@ -292,7 +298,13 @@ export default function ManageCertifications() {
             }}
           />
 
-          <SkillsField id="cert-skills" value={form.skills} onChange={(skills) => update({ skills })} />
+          <SkillsField
+            id="cert-skills"
+            value={form.skills}
+            onChange={(skills) => update({ skills })}
+            categories={form.skill_categories}
+            onCategoriesChange={(skill_categories) => update({ skill_categories })}
+          />
 
           <label className="flex items-center gap-3 bg-surface border border-border p-3 rounded-lg cursor-pointer hover:border-accent/50 transition-colors">
             <input
