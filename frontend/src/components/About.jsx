@@ -1,8 +1,14 @@
-export const hasAboutContent = (settings) =>
-  Boolean(settings?.bio || settings?.university || settings?.degree || settings?.location);
+// The degree and university from Settings are used only until the Education section has entries
+export const hasAboutContent = (settings, educations = []) =>
+  Boolean(
+    settings?.bio || settings?.location || (educations.length === 0 && (settings?.university || settings?.degree))
+  );
 
-export default function About({ settings }) {
-  if (!hasAboutContent(settings)) return null;
+export default function About({ settings, educations = [] }) {
+  if (!hasAboutContent(settings, educations)) return null;
+
+  const showEducation = educations.length === 0;
+  const fileName = showEducation ? 'education.json' : 'profile.json';
 
   const username = settings.owner_name?.toLowerCase().replace(/\s/g, '') || 'lahirugajaweera';
 
@@ -53,22 +59,22 @@ export default function About({ settings }) {
               <div className="w-2.5 h-2.5 rounded-full bg-red shrink-0" />
               <div className="w-2.5 h-2.5 rounded-full bg-yellow shrink-0" />
               <div className="w-2.5 h-2.5 rounded-full bg-green shrink-0" />
-              <div className="text-[11px] text-muted ml-2 truncate">education.json — zsh</div>
+              <div className="text-[11px] text-muted ml-2 truncate">{fileName} — zsh</div>
             </div>
             <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between">
               <div className="text-[12px] sm:text-[13px] text-muted mb-4">
                 <span className="text-green">{username}@uwu</span>:
-                <span className="text-accent">~</span>$ jq . education.json
+                <span className="text-accent">~</span>$ jq . {fileName}
               </div>
 
               <div className="bg-bg border border-border rounded-lg p-4 text-[12px] sm:text-[13px] space-y-2.5 font-mono flex-1 flex flex-col justify-center">
-                {settings.degree && (
+                {showEducation && settings.degree && (
                   <div>
                     <span className="text-accent">"degree"</span>:{' '}
                     <span className="text-green">"{settings.degree}"</span>
                   </div>
                 )}
-                {settings.university && (
+                {showEducation && settings.university && (
                   <div>
                     <span className="text-accent">"university"</span>:{' '}
                     <span className="text-text">"{settings.university}"</span>

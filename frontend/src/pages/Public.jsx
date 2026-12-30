@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getSettings, getSkills, getProjects, getTimeline, getExperiences, getCertifications, getAchievements } from '../api';
+import { getSettings, getSkills, getProjects, getTimeline, getExperiences, getEducations, getCertifications, getAchievements } from '../api';
 import { applySiteMeta } from '../utils/site';
 
 import Navbar from '../components/Navbar';
@@ -8,6 +8,7 @@ import Terminal from '../components/Terminal';
 import Reveal from '../components/Reveal';
 import About, { hasAboutContent } from '../components/About';
 import Experience from '../components/Experience';
+import Education from '../components/Education';
 import Skills from '../components/Skills';
 import Projects from '../components/Projects';
 import Timeline from '../components/Timeline';
@@ -23,6 +24,7 @@ export default function Public() {
     projects: [],
     timeline: [],
     experiences: [],
+    educations: [],
     certifications: [],
     achievements: []
   });
@@ -38,11 +40,12 @@ export default function Public() {
       getProjects(),
       getTimeline(),
       getExperiences(),
+      getEducations(),
       getCertifications(),
       getAchievements()
     ])
-      .then(([settings, skills, projects, timeline, experiences, certifications, achievements]) => {
-        setData({ settings, skills, projects, timeline, experiences, certifications, achievements });
+      .then(([settings, skills, projects, timeline, experiences, educations, certifications, achievements]) => {
+        setData({ settings, skills, projects, timeline, experiences, educations, certifications, achievements });
         applySiteMeta(settings);
         setLoading(false);
       })
@@ -90,8 +93,9 @@ export default function Public() {
       <Navbar
         settings={data.settings}
         sections={{
-          about: hasAboutContent(data.settings),
+          about: hasAboutContent(data.settings, data.educations),
           experience: data.experiences.length > 0,
+          education: data.educations.length > 0,
           skills: data.skills.length > 0,
           projects: data.projects.length > 0,
           timeline: data.timeline.length > 0,
@@ -104,10 +108,13 @@ export default function Public() {
           <Terminal data={data} />
         </Hero>
         <Reveal>
-          <About settings={data.settings} />
+          <About settings={data.settings} educations={data.educations} />
         </Reveal>
         <Reveal>
           <Experience experiences={data.experiences} />
+        </Reveal>
+        <Reveal>
+          <Education educations={data.educations} />
         </Reveal>
         <Reveal>
           <Skills skills={data.skills} projects={data.projects} />

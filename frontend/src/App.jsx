@@ -10,6 +10,7 @@ import PageViewCounter from './components/PageViewCounter';
 import AdminLayout from './pages/admin/AdminLayout';
 import DashboardHome from './pages/admin/DashboardHome';
 import ManageProjects from './pages/admin/ManageProjects';
+import ManageEducation from './pages/admin/ManageEducation';
 import ManageExperience from './pages/admin/ManageExperience';
 import ManageSkills from './pages/admin/ManageSkills';
 import ManageCertifications from './pages/admin/ManageCertifications';
@@ -35,6 +36,7 @@ export default function App() {
           <Route index element={<DashboardHome />} />
           <Route path="projects" element={<ManageProjects />} />
           <Route path="experience" element={<ManageExperience />} />
+          <Route path="education" element={<ManageEducation />} />
           <Route path="skills" element={<ManageSkills />} />
           <Route path="certifications" element={<ManageCertifications />} />
           <Route path="achievements" element={<ManageAchievements />} />

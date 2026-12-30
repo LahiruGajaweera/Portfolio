@@ -77,6 +77,9 @@ export default function AdminLayout() {
       <NavLink to="/admin/experience" className={navLinkClass} onClick={onNavigate}>
         Experience
       </NavLink>
+      <NavLink to="/admin/education" className={navLinkClass} onClick={onNavigate}>
+        Education
+      </NavLink>
       <NavLink to="/admin/skills" className={navLinkClass} onClick={onNavigate}>
         Skills
       </NavLink>

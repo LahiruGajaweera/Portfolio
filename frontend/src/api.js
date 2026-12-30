@@ -28,6 +28,7 @@ export const login = (email, password) => fetch(`${API_URL}/api/login`, {
 export const logout = () => fetch(`${API_URL}/api/logout`, { method: 'POST', ...fetchOptions });
 export const getCertifications = () => fetch(`${API_URL}/api/certifications`, fetchOptions).then(readJson);
 export const getExperiences = () => fetch(`${API_URL}/api/experiences`, fetchOptions).then(readJson);
+export const getEducations = () => fetch(`${API_URL}/api/educations`, fetchOptions).then(readJson);
 export const getAchievements = () => fetch(`${API_URL}/api/achievements`, fetchOptions).then(readJson);
 export const getTimeline = () => fetch(`${API_URL}/api/timeline`, fetchOptions).then(readJson);
 export const getMessages = () => adminFetch(`${API_URL}/api/messages`).then(readJson);
