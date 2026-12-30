@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { countVisit } from '../api';
-import { formatPeriod } from '../utils/experience';
+import { formatPeriod, getCurrentEducations, getStudyName } from '../utils/experience';
 import { formatDate, groupSkills, hasValidUrl, resolveMediaUrl } from '../utils/site';
 
 const QUICK_COMMANDS = ['help', 'about', 'skills', 'projects', 'contact'];
@@ -56,7 +56,10 @@ export default function Terminal({ data }) {
             {[settings.owner_name, settings.role_title].filter(Boolean).join(' — ')}
           </p>
           <p>{settings.bio || settings.hero_subline}</p>
-          <p>{[...(educations.length > 0 ? [] : [settings.degree, settings.university]), settings.location].filter(Boolean).join(', ')}</p>
+          {getCurrentEducations(educations).map((item) => (
+            <p key={item.id}>Currently following: {[getStudyName(item), item.school].filter(Boolean).join(', ')}</p>
+          ))}
+          <p>{settings.location}</p>
         </>
       )
     },

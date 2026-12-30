@@ -192,33 +192,10 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* Education & Location */}
+        {/* Location */}
         <div className="bg-card border border-border rounded-xl p-6 space-y-4">
-          <h3 className="text-base font-bold text-green border-b border-border pb-3">
-            Education &amp; Location
-          </h3>
-          <p className="text-xs text-muted">
-            The university and degree are shown in About Me only while the Education page is empty.
-          </p>
+          <h3 className="text-base font-bold text-green border-b border-border pb-3">Location</h3>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div>
-              <label className={labelClass}>University</label>
-              <input
-                value={settings.university || ''}
-                onChange={(e) => updateField('university', e.target.value)}
-                placeholder="Uva Wellassa University"
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className={labelClass}>Degree</label>
-              <input
-                value={settings.degree || ''}
-                onChange={(e) => updateField('degree', e.target.value)}
-                placeholder="BSc (Hons) ..."
-                className={inputClass}
-              />
-            </div>
             <div>
               <label className={labelClass}>Location</label>
               <input

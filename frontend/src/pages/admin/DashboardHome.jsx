@@ -7,12 +7,14 @@ import {
   getSkills,
   getCertifications,
   getAchievements,
+  getEducations,
   getTimeline,
   getMessages,
   getStats
 } from '../../api';
 import { useConfirm } from '../../components/admin/ConfirmDialog';
 import StatusBanner from '../../components/admin/StatusBanner';
+import { getCurrentEducations, getStudyName } from '../../utils/experience';
 import { API_URL, formatDate, hasValidUrl, resolveMediaUrl } from '../../utils/site';
 import { getTimelineCategoryMeta } from '../../utils/timeline';
 
@@ -29,6 +31,7 @@ export default function DashboardHome() {
     unreadMessages: 0
   });
   const [visitors, setVisitors] = useState(null);
+  const [educations, setEducations] = useState([]);
   const [projects, setProjects] = useState([]);
   const [recentTimeline, setRecentTimeline] = useState([]);
   const [uploading, setUploading] = useState(false);
@@ -36,7 +39,7 @@ export default function DashboardHome() {
 
   const loadData = async () => {
     try {
-      const [settingsData, projectsData, skillsData, certsData, achievementsData, timelineData, messagesData, visitorData] =
+      const [settingsData, projectsData, skillsData, certsData, achievementsData, timelineData, messagesData, visitorData, educationsData] =
         await Promise.all([
           getSettings(),
           getProjects(),
@@ -45,11 +48,13 @@ export default function DashboardHome() {
           getAchievements(),
           getTimeline().catch(() => []),
           getMessages().catch(() => []),
-          getStats().catch(() => null)
+          getStats().catch(() => null),
+          getEducations().catch(() => [])
         ]);
 
       setSettings(settingsData);
       setVisitors(visitorData);
+      setEducations(Array.isArray(educationsData) ? educationsData : []);
       setStats({
         projects: Array.isArray(projectsData) ? projectsData.length : 0,
         skills: Array.isArray(skillsData) ? skillsData.length : 0,
@@ -188,6 +193,7 @@ export default function DashboardHome() {
   const checklist = [
     { label: 'Profile photo', done: Boolean(settings.avatar_url) },
     { label: 'Bio', done: Boolean(settings.bio), route: '/admin/settings' },
+    { label: 'Education', done: educations.length > 0, route: '/admin/education' },
     { label: 'CV', done: hasValidUrl(settings.cv_url), route: '/admin/settings' },
     {
       label: 'Real email, GitHub and LinkedIn',
@@ -350,11 +356,14 @@ export default function DashboardHome() {
 
             {/* Metadata Pills */}
             <div className="flex flex-wrap gap-2 mt-4">
-              {settings.university && (
-                <span className="text-xs bg-surface border border-border px-3 py-1 rounded-full text-muted max-w-full truncate">
-                  🎓 {settings.university}
+              {getCurrentEducations(educations).map((item) => (
+                <span
+                  key={item.id}
+                  className="text-xs bg-surface border border-border px-3 py-1 rounded-full text-muted max-w-full truncate"
+                >
+                  🎓 {[getStudyName(item), item.school].filter(Boolean).join(' · ')}
                 </span>
-              )}
+              ))}
               {settings.location && (
                 <span className="text-xs bg-surface border border-border px-3 py-1 rounded-full text-muted max-w-full truncate">
                   📍 {settings.location}
@@ -367,9 +376,9 @@ export default function DashboardHome() {
               )}
             </div>
 
-            {/* Headline / Bio */}
+            {/* Bio */}
             <p className="text-muted text-sm mt-4 max-w-2xl leading-relaxed border-l-2 border-accent/50 pl-4">
-              {settings.bio || settings.hero_subline || 'Add a bio or hero subline in Site Settings to introduce yourself.'}
+              {settings.bio || 'No bio yet. Add one in Settings to introduce yourself.'}
             </p>
           </div>
         </div>

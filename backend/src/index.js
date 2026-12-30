@@ -626,8 +626,6 @@ app.put('/api/settings', requireAuth, async (req, res) => {
     hero_headline,
     hero_subline,
     bio,
-    university,
-    degree,
     location,
     email,
     github_url,
@@ -641,7 +639,7 @@ app.put('/api/settings', requireAuth, async (req, res) => {
       `UPDATE settings SET
         site_title = ?, meta_description = ?,
         owner_name = ?, role_title = ?, hero_headline = ?, hero_subline = ?,
-        bio = ?, university = ?, degree = ?, location = ?,
+        bio = ?, location = ?,
         email = ?, github_url = ?, linkedin_url = ?, cv_url = ?
        WHERE id = 1`,
       [
@@ -652,8 +650,6 @@ app.put('/api/settings', requireAuth, async (req, res) => {
         hero_headline || '',
         hero_subline || '',
         bio || null,
-        university || null,
-        degree || null,
         location || null,
         email || '',
         github_url || null,

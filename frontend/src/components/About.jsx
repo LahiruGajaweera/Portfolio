@@ -1,14 +1,13 @@
-// The degree and university from Settings are used only until the Education section has entries
+import { formatPeriod, getCurrentEducations, getStudyName } from '../utils/experience';
+
 export const hasAboutContent = (settings, educations = []) =>
-  Boolean(
-    settings?.bio || settings?.location || (educations.length === 0 && (settings?.university || settings?.degree))
-  );
+  Boolean(settings?.bio || settings?.location || getCurrentEducations(educations).length > 0);
 
 export default function About({ settings, educations = [] }) {
   if (!hasAboutContent(settings, educations)) return null;
 
-  const showEducation = educations.length === 0;
-  const fileName = showEducation ? 'education.json' : 'profile.json';
+  const currentEducations = getCurrentEducations(educations);
+  const fileName = currentEducations.length > 0 ? 'education.json' : 'profile.json';
 
   const username = settings.owner_name?.toLowerCase().replace(/\s/g, '') || 'lahirugajaweera';
 
@@ -68,18 +67,24 @@ export default function About({ settings, educations = [] }) {
               </div>
 
               <div className="bg-bg border border-border rounded-lg p-4 text-[12px] sm:text-[13px] space-y-2.5 font-mono flex-1 flex flex-col justify-center">
-                {showEducation && settings.degree && (
-                  <div>
-                    <span className="text-accent">"degree"</span>:{' '}
-                    <span className="text-green">"{settings.degree}"</span>
+                {currentEducations.map((item) => (
+                  <div key={item.id} className="space-y-2.5">
+                    {getStudyName(item) && (
+                      <div>
+                        <span className="text-accent">"currently_following"</span>:{' '}
+                        <span className="text-green">"{getStudyName(item)}"</span>
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-accent">{getStudyName(item) ? '"institute"' : '"currently_studying_at"'}</span>:{' '}
+                      <span className="text-text">"{item.school}"</span>
+                    </div>
+                    <div>
+                      <span className="text-accent">"period"</span>:{' '}
+                      <span className="text-text">"{formatPeriod(item.start_month, item.end_month)}"</span>
+                    </div>
                   </div>
-                )}
-                {showEducation && settings.university && (
-                  <div>
-                    <span className="text-accent">"university"</span>:{' '}
-                    <span className="text-text">"{settings.university}"</span>
-                  </div>
-                )}
+                ))}
                 {settings.location && (
                   <div>
                     <span className="text-accent">"location"</span>:{' '}

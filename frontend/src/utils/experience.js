@@ -36,6 +36,17 @@ export function formatDuration(start, end) {
     .join(' ');
 }
 
+/** The educations still being followed: no end date yet, or one that is not over. */
+export function getCurrentEducations(educations) {
+  const month = thisMonth();
+  return educations.filter((item) => item.start_month <= month && (!item.end_month || item.end_month >= month));
+}
+
+/** "BSc (Hons), Information Technology"; empty when neither is known. */
+export function getStudyName(education) {
+  return [education.degree, education.field_of_study].filter(Boolean).join(', ');
+}
+
 /** The whole stay at a company, from the first start to the last end. */
 export function getCompanyPeriod(positions) {
   const start = positions.map((p) => p.start).sort()[0];

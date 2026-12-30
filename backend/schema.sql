@@ -20,8 +20,6 @@ CREATE TABLE settings (
   hero_headline VARCHAR(255) NOT NULL,
   hero_subline VARCHAR(500) NOT NULL,
   bio TEXT NULL,
-  university VARCHAR(255) NULL,
-  degree VARCHAR(255) NULL,
   location VARCHAR(100) NULL DEFAULT 'Sri Lanka',
   email VARCHAR(255) NOT NULL,
   github_url VARCHAR(255) NULL,
@@ -159,12 +157,11 @@ CREATE TABLE recycle_bin (
 -- SEED DATA
 INSERT INTO settings (
   id, site_title, owner_name, role_title, 
-  hero_headline, hero_subline, university, degree, email, github_url, linkedin_url
+  hero_headline, hero_subline, email, github_url, linkedin_url
 ) VALUES (
   1, 'Lahiru Gajaweera — Software Developer', 'Lahiru Gajaweera', 'Software Engineering Intern Candidate', 
   'I build software that solves real problems.', 
   'Undergraduate in Industrial Information Technology at Uva Wellassa University, Sri Lanka.', 
-  'Uva Wellassa University', 'BSc (Hons) Industrial Information Technology', 
   'you@example.com', 'https://github.com/yourusername', 'https://linkedin.com/in/yourusername'
 );
 
