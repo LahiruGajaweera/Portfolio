@@ -7,6 +7,7 @@ import { API_URL } from '../../utils/site';
 const TYPE_LABELS = {
   project: 'Project',
   experience: 'Experience',
+  education: 'Education',
   skill: 'Skill',
   certification: 'Certification',
   achievement: 'Achievement',

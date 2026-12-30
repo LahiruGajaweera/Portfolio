@@ -88,6 +88,22 @@ CREATE TABLE experiences (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+-- Months are "YYYY-MM"; no end_month means still studying
+CREATE TABLE educations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  school VARCHAR(255) NOT NULL,
+  school_url VARCHAR(500) NULL,
+  image_url VARCHAR(500) NULL,
+  degree VARCHAR(255) NULL,
+  field_of_study VARCHAR(255) NULL,
+  grade VARCHAR(100) NULL,
+  start_month CHAR(7) NOT NULL,
+  end_month CHAR(7) NULL,
+  description TEXT NULL,
+  skills JSON NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 CREATE TABLE achievements (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   title VARCHAR(255) NOT NULL,

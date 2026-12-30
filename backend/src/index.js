@@ -130,11 +130,12 @@ const removeUnusedUpload = async (url) => {
        UNION ALL SELECT 1 FROM timeline_posts WHERE image_url = ?
        UNION ALL SELECT 1 FROM certifications WHERE image_url = ?
        UNION ALL SELECT 1 FROM experiences WHERE image_url = ?
+       UNION ALL SELECT 1 FROM educations WHERE image_url = ?
        UNION ALL SELECT 1 FROM settings WHERE avatar_url = ? OR cv_url = ?
        UNION ALL SELECT 1 FROM recycle_bin
          WHERE data->>'$.image_url' = ? OR JSON_CONTAINS(data->'$.screenshots', JSON_QUOTE(?))
        LIMIT 1`,
-      Array(9).fill(url)
+      Array(10).fill(url)
     );
     if (rows.length === 0) await unlink(path.join(UPLOADS_DIR, name));
   } catch (err) {
@@ -165,6 +166,7 @@ const BIN_TABLES = {
   certification: 'certifications',
   achievement: 'achievements',
   experience: 'experiences',
+  education: 'educations',
   timeline_post: 'timeline_posts',
   message: 'messages'
 };
@@ -178,7 +180,7 @@ const moveToBin = (type) => async (req, res) => {
       const [item] = rows;
       await connection.query('INSERT INTO recycle_bin (item_type, title, data) VALUES (?, ?, ?)', [
         type,
-        item.title ?? item.name ?? item.company,
+        item.title ?? item.name ?? item.company ?? item.school,
         JSON.stringify(item)
       ]);
       await connection.query('DELETE FROM ?? WHERE id = ?', [BIN_TABLES[type], item.id]);
@@ -377,11 +379,17 @@ const insertTimelinePost = async ({
     await pool.query(`${insert} VALUES (?, ?, ?, ?, ?, ?, ?)`, values);
     return true;
   }
-  const [result] = await pool.query(
-    `${insert} SELECT ?, ?, ?, ?, ?, ?, ? FROM DUAL
-     WHERE NOT EXISTS (SELECT 1 FROM timeline_posts WHERE title = ? AND category = ?)`,
-    [...values, title, safeCategory]
-  );
+  const insertOnce = () =>
+    pool.query(
+      `${insert} SELECT ?, ?, ?, ?, ?, ?, ? FROM DUAL
+       WHERE NOT EXISTS (SELECT 1 FROM timeline_posts WHERE title = ? AND category = ?)`,
+      [...values, title, safeCategory]
+    );
+  // After a double click MySQL may stop one of the two inserts; the second try then finds the finished post
+  const [result] = await insertOnce().catch((err) => {
+    if (err.code === 'ER_LOCK_DEADLOCK') return insertOnce();
+    throw err;
+  });
   return result.affectedRows > 0;
 };
 
@@ -860,6 +868,85 @@ app.put('/api/experiences/:id', requireAuth, upload.single('image'), async (req,
 
 app.delete('/api/experiences/:id', requireAuth, moveToBin('experience'));
 
+// --- EDUCATION ROUTES ---
+// Reads and checks the education form; `error` is set when it cannot be saved
+const readEducation = (body) => {
+  const education = {
+    school: cleanText(body.school),
+    school_url: cleanText(body.school_url),
+    degree: cleanText(body.degree),
+    field_of_study: cleanText(body.field_of_study),
+    grade: cleanText(body.grade),
+    start_month: cleanText(body.start_month),
+    end_month: cleanText(body.end_month),
+    description: cleanText(body.description),
+    skills: parseTagsInput(body.skills)
+  };
+  const { school, start_month: start, end_month: end } = education;
+  let error = null;
+  if (!school) error = 'School or university is required.';
+  else if (!MONTH_PATTERN.test(start)) error = 'Choose the start month and year.';
+  else if (end && !MONTH_PATTERN.test(end)) error = 'Choose the end month and year.';
+  else if (end && end < start) error = 'The end date is before the start date.';
+  return { education, error };
+};
+
+const postEducationToTimeline = (education, imageUrl) => {
+  const { school, school_url, degree, field_of_study, start_month, end_month, description, skills } = education;
+  const isCompleted = Boolean(end_month) && end_month <= todayIsoDate().slice(0, 7);
+  const subject = degree || field_of_study || 'studies';
+  return insertTimelinePost({
+    onlyOnce: true,
+    title: `${isCompleted ? 'Completed' : 'Started'} ${subject} at ${school}`,
+    content: description || [degree, field_of_study, school].filter(Boolean).join(', '),
+    category: 'milestone',
+    eventDate: `${isCompleted ? end_month : start_month}-01`,
+    tags: [school, ...skills],
+    imageUrl,
+    linkUrl: school_url
+  });
+};
+
+app.get('/api/educations', async (_req, res) => {
+  const [rows] = await pool.query('SELECT * FROM educations ORDER BY id DESC');
+  const period = (row) => ({ start: row.start_month, end: row.end_month });
+  res.json(rows.sort((a, b) => comparePositions(period(a), period(b))));
+});
+
+app.post('/api/educations', requireAuth, upload.single('image'), async (req, res) => {
+  const { education, error } = readEducation(req.body);
+  if (error) return res.status(400).json({ error });
+  const image_url = req.file ? `/uploads/${req.file.filename}` : null;
+  try {
+    await pool.query('INSERT INTO educations SET ?', [
+      { ...education, skills: JSON.stringify(education.skills), image_url }
+    ]);
+    const timelinePosted =
+      parseBoolFlag(req.body.post_to_timeline) && (await postEducationToTimeline(education, image_url));
+    res.status(201).json({ ok: true, timeline_posted: timelinePosted });
+  } catch (err) { sendServerError(res, err); }
+});
+
+app.put('/api/educations/:id', requireAuth, upload.single('image'), async (req, res) => {
+  const { education, error } = readEducation(req.body);
+  if (error) return res.status(400).json({ error });
+  try {
+    const [existing] = await pool.query('SELECT image_url FROM educations WHERE id = ?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: 'Education not found.' });
+    const image_url = chooseImage(req, existing[0].image_url);
+    await pool.query('UPDATE educations SET ? WHERE id = ?', [
+      { ...education, skills: JSON.stringify(education.skills), image_url },
+      req.params.id
+    ]);
+    if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
+    const timelinePosted =
+      parseBoolFlag(req.body.post_to_timeline) && (await postEducationToTimeline(education, image_url));
+    res.json({ ok: true, timeline_posted: timelinePosted });
+  } catch (err) { sendServerError(res, err); }
+});
+
+app.delete('/api/educations/:id', requireAuth, moveToBin('education'));
+
 // --- ADMIN ACHIEVEMENTS ROUTES ---
 app.get('/api/achievements', async (_req, res) => {
   const [rows] = await pool.query('SELECT * FROM achievements ORDER BY date_earned DESC');
@@ -1233,6 +1320,21 @@ const RECYCLE_BIN_TABLE = `CREATE TABLE IF NOT EXISTS recycle_bin (
   deleted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB`;
 
+const EDUCATIONS_TABLE = `CREATE TABLE IF NOT EXISTS educations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  school VARCHAR(255) NOT NULL,
+  school_url VARCHAR(500) NULL,
+  image_url VARCHAR(500) NULL,
+  degree VARCHAR(255) NULL,
+  field_of_study VARCHAR(255) NULL,
+  grade VARCHAR(100) NULL,
+  start_month CHAR(7) NOT NULL,
+  end_month CHAR(7) NULL,
+  description TEXT NULL,
+  skills JSON NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB`;
+
 const EXPERIENCES_TABLE = `CREATE TABLE IF NOT EXISTS experiences (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   company VARCHAR(255) NOT NULL,
@@ -1246,6 +1348,7 @@ const updateDatabase = async () => {
   await pool.query(DAILY_STATS_TABLE);
   await pool.query(RECYCLE_BIN_TABLE);
   await pool.query(EXPERIENCES_TABLE);
+  await pool.query(EDUCATIONS_TABLE);
 
   // The first version of the bin listed its item types in an ENUM, which refuses new types
   const [[itemType]] = await pool.query("SHOW COLUMNS FROM recycle_bin LIKE 'item_type'");

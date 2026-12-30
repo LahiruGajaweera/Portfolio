@@ -197,6 +197,9 @@ export default function Settings() {
           <h3 className="text-base font-bold text-green border-b border-border pb-3">
             Education &amp; Location
           </h3>
+          <p className="text-xs text-muted">
+            The university and degree are shown in About Me only while the Education page is empty.
+          </p>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <label className={labelClass}>University</label>

@@ -10,6 +10,7 @@ export default function Navbar({ settings, sections }) {
   const links = [
     { href: '#about', label: 'about' },
     { href: '#experience', label: 'experience' },
+    { href: '#education', label: 'education' },
     { href: '#skills', label: 'skills' },
     { href: '#projects', label: 'projects' },
     { href: '#timeline', label: 'timeline' },

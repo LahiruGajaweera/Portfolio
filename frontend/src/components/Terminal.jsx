@@ -14,7 +14,7 @@ const External = ({ href, onClick, children }) => (
 );
 
 export default function Terminal({ data }) {
-  const { settings, skills, projects, timeline, experiences, certifications, achievements } = data;
+  const { settings, skills, projects, timeline, experiences, educations, certifications, achievements } = data;
   const [entries, setEntries] = useState([]);
   const [input, setInput] = useState('');
   const [historyIndex, setHistoryIndex] = useState(null);
@@ -56,7 +56,7 @@ export default function Terminal({ data }) {
             {[settings.owner_name, settings.role_title].filter(Boolean).join(' — ')}
           </p>
           <p>{settings.bio || settings.hero_subline}</p>
-          <p>{[settings.degree, settings.university, settings.location].filter(Boolean).join(', ')}</p>
+          <p>{[...(educations.length > 0 ? [] : [settings.degree, settings.university]), settings.location].filter(Boolean).join(', ')}</p>
         </>
       )
     },
@@ -70,6 +70,16 @@ export default function Terminal({ data }) {
           </>
         ));
       }
+    },
+    education: {
+      info: 'where I studied',
+      run: () =>
+        list(educations, 'No education added yet.', (item) => (
+          <>
+            <span className="text-green">{formatPeriod(item.start_month, item.end_month)}</span>{' '}
+            {[item.degree || item.field_of_study, item.school].filter(Boolean).join(', ')}
+          </>
+        ))
     },
     skills: {
       info: 'what I work with',
