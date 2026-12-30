@@ -89,9 +89,6 @@ export default function AdminLayout() {
       <NavLink to="/admin/achievements" className={navLinkClass} onClick={onNavigate}>
         Achievements
       </NavLink>
-      <NavLink to="/admin/timeline" className={navLinkClass} onClick={onNavigate}>
-        Timeline
-      </NavLink>
       <NavLink to="/admin/messages" className={navLinkClass} onClick={onNavigate}>
         <span className="flex items-center justify-between gap-2">
           <span>Messages</span>

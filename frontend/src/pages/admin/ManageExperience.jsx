@@ -29,7 +29,7 @@ export default function ManageExperience() {
   const [status, setStatus] = useState(EMPTY_STATUS);
 
   // The open form, or null:
-  // { id, heading, hint, company, companyUrl, image, positions, postToTimeline, leaveIds, skillCategories }
+  // { id, heading, hint, company, companyUrl, image, positions, leaveIds, skillCategories }
   const [form, setForm] = useState(null);
   const [changed, setChanged] = useState(false);
   const nextKey = useRef(1);
@@ -70,7 +70,7 @@ export default function ManageExperience() {
   };
 
   const openForm = (values) => {
-    setForm({ id: null, company: '', companyUrl: '', image: null, postToTimeline: false, leaveIds: [], skillCategories: {}, ...values });
+    setForm({ id: null, company: '', companyUrl: '', image: null, leaveIds: [], skillCategories: {}, ...values });
     setChanged(false);
     setStatus(EMPTY_STATUS);
   };
@@ -105,8 +105,7 @@ export default function ManageExperience() {
     openForm({
       heading: 'Add Experience',
       hint: 'Add the company and your first position there. Promotions can be added later.',
-      positions: [newPosition()],
-      postToTimeline: true
+      positions: [newPosition()]
     });
 
   const handleEdit = (item) =>
@@ -119,8 +118,7 @@ export default function ManageExperience() {
       ...values,
       positions: withPromotion(positions),
       heading: `Promotion at ${item.company}`,
-      hint: 'Enter the new job title. Your previous position ends when this one starts.',
-      postToTimeline: true
+      hint: 'Enter the new job title. Your previous position ends when this one starts.'
     });
     setChanged(true);
   };
@@ -164,7 +162,6 @@ export default function ManageExperience() {
     );
     formData.append('skill_categories', JSON.stringify(form.skillCategories));
     formData.append('leave_ids', JSON.stringify(form.leaveIds));
-    formData.append('post_to_timeline', form.postToTimeline ? 'true' : 'false');
     if (form.image?.file) formData.append('image', form.image.file);
     else if (!form.image) formData.append('remove_image', 'true');
 
@@ -179,7 +176,7 @@ export default function ManageExperience() {
         await loadExperiences();
         setStatus({
           type: 'success',
-          text: `"${form.company.trim()}" saved${data.timeline_posted ? ' and posted to Timeline' : ''}!`
+          text: `"${form.company.trim()}" saved!`
         });
       } else {
         setStatus({ type: 'error', text: data.error || 'Failed to save work experience.' });
@@ -470,16 +467,7 @@ export default function ManageExperience() {
               );
             })}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-muted hover:text-text">
-                <input
-                  type="checkbox"
-                  checked={form.postToTimeline}
-                  onChange={(e) => update({ postToTimeline: e.target.checked })}
-                  className="w-4 h-4 accent-[#22D3EE]"
-                />
-                Also post the newest position to Timeline
-              </label>
+            <div className="flex justify-end pt-4 border-t border-border">
               <div className="flex items-center gap-3">
                 <button
                   type="button"

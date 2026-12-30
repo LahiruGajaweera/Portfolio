@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminFetch, getSettings } from '../../api';
 import Form from '../../components/Form';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import { API_URL } from '../../utils/site';
 
 export default function Settings() {
   const [settings, setSettings] = useState(null);

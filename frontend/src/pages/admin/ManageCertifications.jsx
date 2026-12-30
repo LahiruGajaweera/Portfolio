@@ -8,7 +8,6 @@ import SkillsField from '../../components/admin/SkillsField';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { inputClass, labelClass } from '../../components/admin/formStyles';
 import { API_URL, formatDate, hasValidUrl, resolveMediaUrl, splitTags, toDateInput } from '../../utils/site';
-import { publishToTimeline } from '../../utils/timeline';
 
 const EMPTY_FORM = {
   title: '',
@@ -32,7 +31,6 @@ export default function ManageCertifications() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [image, setImage] = useState(null); // null, { src } or { src, file }
   const [changed, setChanged] = useState(false);
-  const [postToTimeline, setPostToTimeline] = useState(true);
   const [status, setStatus] = useState({ type: '', text: '' });
 
   const loadCerts = async () => {
@@ -75,7 +73,6 @@ export default function ManageCertifications() {
     );
     setImage(cert?.image_url ? { src: resolveMediaUrl(cert.image_url) } : null);
     setChanged(false);
-    setPostToTimeline(!cert);
     setStatus({ type: '', text: '' });
     setIsModalOpen(true);
   };
@@ -98,7 +95,6 @@ export default function ManageCertifications() {
       skills: JSON.stringify(splitTags(form.skills)),
       skill_categories: JSON.stringify(form.skill_categories)
     }).forEach(([key, value]) => formData.append(key, value));
-    formData.append('post_to_timeline', postToTimeline ? 'true' : 'false');
     if (image?.file) formData.append('image', image.file);
     else if (!image) formData.append('remove_image', 'true');
 
@@ -113,13 +109,11 @@ export default function ManageCertifications() {
 
       if (res.ok) {
         const wasEdit = Boolean(editId);
-        const saved = await res.json().catch(() => ({}));
-        const alsoPosted = saved.timeline_posted;
         closeModal();
         await loadCerts();
         setStatus({
           type: 'success',
-          text: `${wasEdit ? 'Certification updated' : 'Certification saved'}${alsoPosted ? ' and posted to Timeline' : ''}!`
+          text: `${wasEdit ? 'Certification updated' : 'Certification saved'}!`
         });
       } else {
         const data = await res.json().catch(() => ({}));
@@ -306,18 +300,6 @@ export default function ManageCertifications() {
             onCategoriesChange={(skill_categories) => update({ skill_categories })}
           />
 
-          <label className="flex items-center gap-3 bg-surface border border-border p-3 rounded-lg cursor-pointer hover:border-accent/50 transition-colors">
-            <input
-              type="checkbox"
-              checked={postToTimeline}
-              onChange={(e) => setPostToTimeline(e.target.checked)}
-              className="w-4 h-4 accent-[#22D3EE] shrink-0"
-            />
-            <span className="text-xs text-text">
-              Also publish this certification to Journey Timeline
-            </span>
-          </label>
-
           <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
             <button
               type="button"
@@ -400,29 +382,6 @@ export default function ManageCertifications() {
                     </td>
                     <td className="w-full lg:w-auto lg:table-cell lg:p-4 lg:text-right">
                       <div className="flex lg:justify-end gap-5 lg:gap-3 pt-2 lg:pt-0 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setStatus({ type: '', text: '' });
-                            const res = await publishToTimeline({
-                              title: `Earned ${c.title}`,
-                              content: `Completed certification from ${c.issuer}.`,
-                              category: 'certification',
-                              eventDate: toDateInput(c.date_earned),
-                              tags: [c.issuer, ...(c.skills || [])],
-                              existingImageUrl: c.image_url || '',
-                              linkUrl: c.credential_url || ''
-                            });
-                            setStatus(
-                              res.ok
-                                ? { type: 'success', text: `Posted "${c.title}" to Timeline!` }
-                                : { type: 'error', text: res.error || 'Failed to post certification to Timeline.' }
-                            );
-                          }}
-                          className="text-green hover:underline"
-                        >
-                          + Timeline
-                        </button>
                         <button onClick={() => openModal(c)} className="text-accent hover:underline">Edit</button>
                         <button onClick={() => handleDelete(c)} className="text-red hover:underline">Delete</button>
                       </div>

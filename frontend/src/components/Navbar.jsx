@@ -13,7 +13,6 @@ export default function Navbar({ settings, sections }) {
     { href: '#education', label: 'education' },
     { href: '#skills', label: 'skills' },
     { href: '#projects', label: 'projects' },
-    { href: '#timeline', label: 'timeline' },
     { href: '#certifications', label: 'certs' },
     { href: '#achievements', label: 'achievements' },
     { href: '#contact', label: 'contact' }

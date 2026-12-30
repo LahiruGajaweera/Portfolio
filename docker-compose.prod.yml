@@ -1,0 +1,53 @@
+# Runs the whole portfolio on one server, with https.
+# Needs a .env file next to it (see .env.example), then:
+#   docker compose -f docker-compose.prod.yml up -d --build
+name: portfolio
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    # Keeps MySQL small enough for a server with 1 GB of memory
+    command: --innodb-buffer-pool-size=64M --performance-schema=OFF --mysqlx=OFF --skip-log-bin
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${DB_NAME:?Set DB_NAME in .env}
+      MYSQL_USER: ${DB_USER:?Set DB_USER in .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  # Tries again by itself until the database is ready
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      PORT: 8000
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+    volumes:
+      - uploads:/app/backend/public/uploads
+    depends_on:
+      - db
+
+  # Gets the https certificate for SITE_ADDRESS and renews it
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE_ADDRESS:?Set SITE_ADDRESS in .env} --to app:8000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - app
+
+volumes:
+  mysql_data:
+  uploads:
+  caddy_data:

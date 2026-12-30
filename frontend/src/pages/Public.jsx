@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getSettings, getSkills, getProjects, getTimeline, getExperiences, getEducations, getCertifications, getAchievements } from '../api';
+import { getSettings, getSkills, getProjects, getExperiences, getEducations, getCertifications, getAchievements } from '../api';
 import { applySiteMeta } from '../utils/site';
 
 import Navbar from '../components/Navbar';
@@ -11,7 +11,6 @@ import Experience from '../components/Experience';
 import Education from '../components/Education';
 import Skills from '../components/Skills';
 import Projects from '../components/Projects';
-import Timeline from '../components/Timeline';
 import Certifications from '../components/Certifications';
 import Achievements from '../components/Achievements';
 import Contact from '../components/Contact';
@@ -22,7 +21,6 @@ export default function Public() {
     settings: null,
     skills: [],
     projects: [],
-    timeline: [],
     experiences: [],
     educations: [],
     certifications: [],
@@ -38,14 +36,13 @@ export default function Public() {
       getSettings(),
       getSkills(),
       getProjects(),
-      getTimeline(),
       getExperiences(),
       getEducations(),
       getCertifications(),
       getAchievements()
     ])
-      .then(([settings, skills, projects, timeline, experiences, educations, certifications, achievements]) => {
-        setData({ settings, skills, projects, timeline, experiences, educations, certifications, achievements });
+      .then(([settings, skills, projects, experiences, educations, certifications, achievements]) => {
+        setData({ settings, skills, projects, experiences, educations, certifications, achievements });
         applySiteMeta(settings);
         setLoading(false);
       })
@@ -98,7 +95,6 @@ export default function Public() {
           education: data.educations.length > 0,
           skills: data.skills.length > 0,
           projects: data.projects.length > 0,
-          timeline: data.timeline.length > 0,
           certs: data.certifications.length > 0,
           achievements: data.achievements.length > 0
         }}
@@ -121,9 +117,6 @@ export default function Public() {
         </Reveal>
         <Reveal>
           <Projects projects={data.projects} />
-        </Reveal>
-        <Reveal>
-          <Timeline posts={data.timeline} />
         </Reveal>
         <Reveal>
           <Certifications certifications={data.certifications} />

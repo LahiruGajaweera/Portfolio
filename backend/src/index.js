@@ -16,6 +16,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const UPLOADS_DIR = path.join(__dirname, '../public/uploads');
+const SITE_DIR = path.join(__dirname, '../../frontend/dist'); // the built site, used when online
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 // --- MULTER CONFIGURATION FOR IMAGE UPLOADS ---
 const storage = multer.diskStorage({
@@ -62,13 +64,11 @@ const uploadProjectImages = upload.fields([
 
 const app = express();
 
-// Behind a reverse proxy, set TRUST_PROXY to the number of proxies so rate limits see the real client IP
-if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
+// The number of proxies in front of the server. Needed for the real client IP and for secure cookies.
+app.set('trust proxy', Number(process.env.TRUST_PROXY || (IS_PRODUCTION ? 1 : 0)));
 
-app.use(cors({ 
-  origin: 'http://localhost:5173', 
-  credentials: true 
-}));
+// Online, the site and the API share one address, so other sites need no access
+if (!IS_PRODUCTION) app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
 app.use(express.json());
 app.use((req, _res, next) => {
   req.body ??= {}; // Express 5 leaves body undefined when none is sent
@@ -92,8 +92,9 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   cookie: { 
-    secure: false,
+    secure: IS_PRODUCTION, // sent only over https
     httpOnly: true,
+    sameSite: 'lax',
     maxAge: 24 * 60 * 60 * 1000 // 1 day
   }
 }));
@@ -120,14 +121,12 @@ const sendServerError = (res, err) => {
 };
 
 // Deletes a replaced or removed upload, unless another item still shows it
-// (a timeline post shares its image with the project it came from)
 const removeUnusedUpload = async (url) => {
   const name = /^\/uploads\/([\w-]+\.\w+)$/.exec(url || '')?.[1];
   if (!name) return;
   try {
     const [rows] = await pool.query(
       `SELECT 1 FROM projects WHERE image_url = ? OR JSON_CONTAINS(screenshots, JSON_QUOTE(?))
-       UNION ALL SELECT 1 FROM timeline_posts WHERE image_url = ?
        UNION ALL SELECT 1 FROM certifications WHERE image_url = ?
        UNION ALL SELECT 1 FROM experiences WHERE image_url = ?
        UNION ALL SELECT 1 FROM educations WHERE image_url = ?
@@ -135,7 +134,7 @@ const removeUnusedUpload = async (url) => {
        UNION ALL SELECT 1 FROM recycle_bin
          WHERE data->>'$.image_url' = ? OR JSON_CONTAINS(data->'$.screenshots', JSON_QUOTE(?))
        LIMIT 1`,
-      Array(10).fill(url)
+      Array(9).fill(url)
     );
     if (rows.length === 0) await unlink(path.join(UPLOADS_DIR, name));
   } catch (err) {
@@ -167,7 +166,6 @@ const BIN_TABLES = {
   achievement: 'achievements',
   experience: 'experiences',
   education: 'educations',
-  timeline_post: 'timeline_posts',
   message: 'messages'
 };
 
@@ -320,10 +318,6 @@ app.get('/api/settings', async (_req, res) => {
   res.json(rows[0]);
 });
 
-const TIMELINE_CATEGORIES = new Set(['skill', 'certification', 'achievement', 'project', 'milestone']);
-
-const parseBoolFlag = (val) => val === true || val === 'true' || val === '1' || val === 1;
-
 const parseTagsInput = (tags) => {
   if (Array.isArray(tags)) return tags.map((t) => String(t).trim()).filter(Boolean);
   if (typeof tags === 'string') {
@@ -350,42 +344,6 @@ const cleanText = (value) => (typeof value === 'string' && value.trim() ? value.
 const chooseImage = (req, currentUrl) => {
   if (req.file) return `/uploads/${req.file.filename}`;
   return req.body.remove_image === 'true' ? null : currentUrl;
-};
-
-const todayIsoDate = () => new Date().toISOString().slice(0, 10);
-
-// Returns false when onlyOnce is set and the same title is already posted in that category
-const insertTimelinePost = async ({
-  title,
-  content,
-  category = 'milestone',
-  eventDate,
-  tags = [],
-  imageUrl = null,
-  linkUrl = null,
-  onlyOnce = false
-}) => {
-  const safeCategory = TIMELINE_CATEGORIES.has(category) ? category : 'milestone';
-  const safeDate = eventDate || todayIsoDate();
-  const values = [title, content, safeCategory, safeDate, JSON.stringify(tags), imageUrl || null, linkUrl || null];
-  const insert = 'INSERT INTO timeline_posts (title, content, category, event_date, tags, image_url, link_url)';
-
-  if (!onlyOnce) {
-    await pool.query(`${insert} VALUES (?, ?, ?, ?, ?, ?, ?)`, values);
-    return true;
-  }
-  const insertOnce = () =>
-    pool.query(
-      `${insert} SELECT ?, ?, ?, ?, ?, ?, ? FROM DUAL
-       WHERE NOT EXISTS (SELECT 1 FROM timeline_posts WHERE title = ? AND category = ?)`,
-      [...values, title, safeCategory]
-    );
-  // After a double click MySQL may stop one of the two inserts; the second try then finds the finished post
-  const [result] = await insertOnce().catch((err) => {
-    if (err.code === 'ER_LOCK_DEADLOCK') return insertOnce();
-    throw err;
-  });
-  return result.affectedRows > 0;
 };
 
 // --- SKILL ROUTES ---
@@ -574,21 +532,7 @@ app.post('/api/projects', requireAuth, uploadProjectImages, async (req, res) => 
     );
     await syncSkills(req.body.skill_categories);
 
-    let timelinePosted = false;
-    if (parseBoolFlag(req.body.post_to_timeline)) {
-      timelinePosted = await insertTimelinePost({
-        onlyOnce: true,
-        title: `Built ${title}`,
-        content: description,
-        category: 'project',
-        eventDate: projectDate ? req.body.project_date : todayIsoDate(),
-        tags: [...technologies, ...tags],
-        imageUrl: image_url,
-        linkUrl: demo_url || source_url || null
-      });
-    }
-
-    res.json({ ok: true, timeline_posted: timelinePosted });
+    res.json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
   }
@@ -641,18 +585,6 @@ app.put('/api/projects/:id', requireAuth, uploadProjectImages, async (req, res) 
     await syncSkills(req.body.skill_categories);
     for (const url of oldImages) {
       if (url !== image_url && !screenshots.includes(url)) await removeUnusedUpload(url);
-    }
-
-    if (parseBoolFlag(req.body.post_to_timeline)) {
-      await insertTimelinePost({
-        title: `Updated ${title}`,
-        content: description,
-        category: 'project',
-        eventDate: todayIsoDate(),
-        tags: [...technologies, ...tags],
-        imageUrl: image_url,
-        linkUrl: demo_url || source_url || null
-      });
     }
 
     res.json({ ok: true });
@@ -770,18 +702,6 @@ const readCertification = (body) => {
   return { cert, error };
 };
 
-const postCertificationToTimeline = (cert, imageUrl) =>
-  insertTimelinePost({
-    onlyOnce: true,
-    title: `Earned ${cert.title}`,
-    content: `Completed certification from ${cert.issuer}.`,
-    category: 'certification',
-    eventDate: cert.date_earned || todayIsoDate(),
-    tags: [cert.issuer, ...cert.skills],
-    imageUrl,
-    linkUrl: cert.credential_url
-  });
-
 app.post('/api/certifications', requireAuth, upload.single('image'), async (req, res) => {
   const { cert, error } = readCertification(req.body);
   if (error) return res.status(400).json({ error });
@@ -789,9 +709,7 @@ app.post('/api/certifications', requireAuth, upload.single('image'), async (req,
   try {
     await pool.query('INSERT INTO certifications SET ?', [{ ...cert, skills: JSON.stringify(cert.skills), image_url }]);
     await syncSkills(req.body.skill_categories);
-    const timelinePosted =
-      parseBoolFlag(req.body.post_to_timeline) && (await postCertificationToTimeline(cert, image_url));
-    res.json({ ok: true, timeline_posted: timelinePosted });
+    res.json({ ok: true });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -808,9 +726,7 @@ app.put('/api/certifications/:id', requireAuth, upload.single('image'), async (r
     ]);
     await syncSkills(req.body.skill_categories);
     if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
-    const timelinePosted =
-      parseBoolFlag(req.body.post_to_timeline) && (await postCertificationToTimeline(cert, image_url));
-    res.json({ ok: true, timeline_posted: timelinePosted });
+    res.json({ ok: true });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -863,20 +779,6 @@ const readExperience = (body) => {
   return { experience, error: null };
 };
 
-const postExperienceToTimeline = ({ company, company_url, positions }, imageUrl) => {
-  const [{ title, start, description }] = positions;
-  return insertTimelinePost({
-    onlyOnce: true,
-    title: `${positions.length > 1 ? 'Promoted to' : 'Started as'} ${title} at ${company}`,
-    content: description || `${title} at ${company}.`,
-    category: 'milestone',
-    eventDate: `${start}-01`,
-    tags: [company, ...positions[0].skills],
-    imageUrl,
-    linkUrl: company_url
-  });
-};
-
 // Ends the positions still held at the given companies in the month the next job starts
 const leaveCompanies = async (connection, ids, month) => {
   for (const id of ids) {
@@ -907,9 +809,7 @@ app.post('/api/experiences', requireAuth, upload.single('image'), async (req, re
       ]);
     });
     await syncSkills(req.body.skill_categories);
-    const timelinePosted =
-      parseBoolFlag(req.body.post_to_timeline) && (await postExperienceToTimeline(experience, image_url));
-    res.status(201).json({ ok: true, timeline_posted: timelinePosted });
+    res.status(201).json({ ok: true });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -926,9 +826,7 @@ app.put('/api/experiences/:id', requireAuth, upload.single('image'), async (req,
     ]);
     await syncSkills(req.body.skill_categories);
     if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
-    const timelinePosted =
-      parseBoolFlag(req.body.post_to_timeline) && (await postExperienceToTimeline(experience, image_url));
-    res.json({ ok: true, timeline_posted: timelinePosted });
+    res.json({ ok: true });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -957,22 +855,6 @@ const readEducation = (body) => {
   return { education, error };
 };
 
-const postEducationToTimeline = (education, imageUrl) => {
-  const { school, school_url, degree, field_of_study, start_month, end_month, description, skills } = education;
-  const isCompleted = Boolean(end_month) && end_month <= todayIsoDate().slice(0, 7);
-  const subject = degree || field_of_study || 'studies';
-  return insertTimelinePost({
-    onlyOnce: true,
-    title: `${isCompleted ? 'Completed' : 'Started'} ${subject} at ${school}`,
-    content: description || [degree, field_of_study, school].filter(Boolean).join(', '),
-    category: 'milestone',
-    eventDate: `${isCompleted ? end_month : start_month}-01`,
-    tags: [school, ...skills],
-    imageUrl,
-    linkUrl: school_url
-  });
-};
-
 app.get('/api/educations', async (_req, res) => {
   const [rows] = await pool.query('SELECT * FROM educations ORDER BY id DESC');
   const period = (row) => ({ start: row.start_month, end: row.end_month });
@@ -988,9 +870,7 @@ app.post('/api/educations', requireAuth, upload.single('image'), async (req, res
       { ...education, skills: JSON.stringify(education.skills), image_url }
     ]);
     await syncSkills(req.body.skill_categories);
-    const timelinePosted =
-      parseBoolFlag(req.body.post_to_timeline) && (await postEducationToTimeline(education, image_url));
-    res.status(201).json({ ok: true, timeline_posted: timelinePosted });
+    res.status(201).json({ ok: true });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -1007,9 +887,7 @@ app.put('/api/educations/:id', requireAuth, upload.single('image'), async (req, 
     ]);
     await syncSkills(req.body.skill_categories);
     if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
-    const timelinePosted =
-      parseBoolFlag(req.body.post_to_timeline) && (await postEducationToTimeline(education, image_url));
-    res.json({ ok: true, timeline_posted: timelinePosted });
+    res.json({ ok: true });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -1029,20 +907,7 @@ app.post('/api/achievements', requireAuth, async (req, res) => {
       [title, description, date_earned || null, url]
     );
 
-    let timelinePosted = false;
-    if (parseBoolFlag(req.body.post_to_timeline)) {
-      timelinePosted = await insertTimelinePost({
-        onlyOnce: true,
-        title,
-        content: description || title,
-        category: 'achievement',
-        eventDate: date_earned || todayIsoDate(),
-        tags: ['Achievement'],
-        linkUrl: url || null
-      });
-    }
-
-    res.json({ ok: true, timeline_posted: timelinePosted });
+    res.json({ ok: true });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -1054,20 +919,7 @@ app.put('/api/achievements/:id', requireAuth, async (req, res) => {
       [title, description, date_earned || null, url || null, req.params.id]
     );
 
-    let timelinePosted = false;
-    if (parseBoolFlag(req.body.post_to_timeline)) {
-      timelinePosted = await insertTimelinePost({
-        onlyOnce: true,
-        title,
-        content: description || title,
-        category: 'achievement',
-        eventDate: date_earned || todayIsoDate(),
-        tags: ['Achievement'],
-        linkUrl: url || null
-      });
-    }
-
-    res.json({ ok: true, timeline_posted: timelinePosted });
+    res.json({ ok: true });
   } catch (err) { sendServerError(res, err); }
 });
 
@@ -1187,79 +1039,6 @@ app.get('/api/stats', requireAuth, async (_req, res) => {
   }
 });
 
-// --- TIMELINE / DEV LOG ROUTES ---
-app.get('/api/timeline', async (_req, res) => {
-  try {
-    const [rows] = await pool.query('SELECT * FROM timeline_posts ORDER BY event_date DESC, id DESC');
-    res.json(rows);
-  } catch (err) {
-    sendServerError(res, err);
-  }
-});
-
-app.post('/api/timeline', requireAuth, upload.single('image'), async (req, res) => {
-  const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
-  const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
-  const category = typeof req.body.category === 'string' ? req.body.category.trim() : 'milestone';
-  const eventDate = typeof req.body.event_date === 'string' && req.body.event_date ? req.body.event_date : todayIsoDate();
-  const linkUrl = typeof req.body.link_url === 'string' && req.body.link_url.trim() ? req.body.link_url.trim() : null;
-  const existingImageUrl = typeof req.body.existing_image_url === 'string' ? req.body.existing_image_url.trim() : '';
-  const imageUrl = req.file ? `/uploads/${req.file.filename}` : (existingImageUrl || null);
-  const parsedTags = parseTagsInput(req.body.tags);
-
-  if (!title || !content) {
-    return res.status(400).json({ error: 'Title and content are required.' });
-  }
-
-  try {
-    const posted = await insertTimelinePost({
-      title,
-      content,
-      category,
-      eventDate,
-      tags: parsedTags,
-      imageUrl,
-      linkUrl,
-      onlyOnce: parseBoolFlag(req.body.only_once)
-    });
-    if (!posted) return res.status(409).json({ error: `"${title}" is already on the Timeline.` });
-    res.status(201).json({ ok: true });
-  } catch (err) {
-    sendServerError(res, err);
-  }
-});
-
-app.put('/api/timeline/:id', requireAuth, upload.single('image'), async (req, res) => {
-  const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
-  const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
-  const category = TIMELINE_CATEGORIES.has(req.body.category) ? req.body.category : 'milestone';
-  const eventDate = typeof req.body.event_date === 'string' && req.body.event_date ? req.body.event_date : todayIsoDate();
-  const linkUrl = typeof req.body.link_url === 'string' && req.body.link_url.trim() ? req.body.link_url.trim() : null;
-  const existingImageUrl = typeof req.body.existing_image_url === 'string' ? req.body.existing_image_url.trim() : '';
-  const imageUrl = req.file ? `/uploads/${req.file.filename}` : (existingImageUrl || null);
-  const parsedTags = parseTagsInput(req.body.tags);
-
-  if (!title || !content) {
-    return res.status(400).json({ error: 'Title and content are required.' });
-  }
-
-  try {
-    const [existing] = await pool.query('SELECT image_url FROM timeline_posts WHERE id = ?', [req.params.id]);
-    if (existing.length === 0) return res.status(404).json({ error: 'Post not found.' });
-
-    await pool.query(
-      'UPDATE timeline_posts SET title = ?, content = ?, category = ?, event_date = ?, tags = ?, image_url = ?, link_url = ? WHERE id = ?',
-      [title, content, category, eventDate, JSON.stringify(parsedTags), imageUrl, linkUrl, req.params.id]
-    );
-    if (existing[0].image_url !== imageUrl) await removeUnusedUpload(existing[0].image_url);
-    res.json({ ok: true });
-  } catch (err) {
-    sendServerError(res, err);
-  }
-});
-
-app.delete('/api/timeline/:id', requireAuth, moveToBin('timeline_post'));
-
 // --- RECYCLE BIN ROUTES ---
 // Turns the saved JSON back into values for an INSERT
 const toRow = (data) =>
@@ -1343,6 +1122,15 @@ app.delete('/api/recycle-bin', requireAuth, async (_req, res) => {
     sendServerError(res, err);
   }
 });
+
+// --- THE SITE ITSELF ---
+if (IS_PRODUCTION) {
+  // Names of built files change with their content, so browsers may keep them
+  app.use('/assets', express.static(path.join(SITE_DIR, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
+  app.use(express.static(SITE_DIR));
+  // Pages like /projects exist only in the browser
+  app.get(/^\/(?!api\/|uploads\/)/, (_req, res) => res.sendFile(path.join(SITE_DIR, 'index.html')));
+}
 
 // --- ERROR HANDLER ---
 // Express 5 forwards rejected async handlers here, so a failed query no longer stops the server

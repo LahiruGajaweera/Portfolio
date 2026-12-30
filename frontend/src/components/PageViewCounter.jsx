@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { countVisit } from '../api';
 
-const PUBLIC_PAGE = /^\/($|projects(\/|$)|timeline\/?$)/;
+const PUBLIC_PAGE = /^\/($|projects(\/|$))/;
 
 // Counts one view each time a visitor opens a public page. Filters and #links do not count.
 export default function PageViewCounter() {

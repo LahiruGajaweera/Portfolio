@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import { API_URL } from './utils/site';
 
 const fetchOptions = { credentials: 'include' };
 
@@ -32,7 +32,6 @@ export const getCertifications = () => fetch(`${API_URL}/api/certifications`, fe
 export const getExperiences = () => fetch(`${API_URL}/api/experiences`, fetchOptions).then(readJson);
 export const getEducations = () => fetch(`${API_URL}/api/educations`, fetchOptions).then(readJson);
 export const getAchievements = () => fetch(`${API_URL}/api/achievements`, fetchOptions).then(readJson);
-export const getTimeline = () => fetch(`${API_URL}/api/timeline`, fetchOptions).then(readJson);
 export const getMessages = () => adminFetch(`${API_URL}/api/messages`).then(readJson);
 export const getRecycleBin = () => adminFetch(`${API_URL}/api/recycle-bin`).then(readJson);
 export const getStats = () => adminFetch(`${API_URL}/api/stats`).then(readJson);

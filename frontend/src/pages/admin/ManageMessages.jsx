@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { adminFetch, getMessages } from '../../api';
 import { useConfirm } from '../../components/admin/ConfirmDialog';
 import StatusBanner from '../../components/admin/StatusBanner';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import { API_URL } from '../../utils/site';
 
 export default function ManageMessages() {
   const confirm = useConfirm();

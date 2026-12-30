@@ -8,15 +8,13 @@ import {
   getCertifications,
   getAchievements,
   getEducations,
-  getTimeline,
   getMessages,
   getStats
 } from '../../api';
 import { useConfirm } from '../../components/admin/ConfirmDialog';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { getCurrentEducations, getStudyName } from '../../utils/experience';
-import { getProjectTags, API_URL, formatDate, hasValidUrl, resolveMediaUrl } from '../../utils/site';
-import { getTimelineCategoryMeta } from '../../utils/timeline';
+import { API_URL, getProjectTags, hasValidUrl } from '../../utils/site';
 
 export default function DashboardHome() {
   const confirm = useConfirm();
@@ -27,26 +25,23 @@ export default function DashboardHome() {
     skills: 0,
     certifications: 0,
     achievements: 0,
-    timeline: 0,
     unreadMessages: 0
   });
   const [visitors, setVisitors] = useState(null);
   const [educations, setEducations] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [recentTimeline, setRecentTimeline] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState({ type: '', text: '' });
 
   const loadData = async () => {
     try {
-      const [settingsData, projectsData, skillsData, certsData, achievementsData, timelineData, messagesData, visitorData, educationsData] =
+      const [settingsData, projectsData, skillsData, certsData, achievementsData, messagesData, visitorData, educationsData] =
         await Promise.all([
           getSettings(),
           getProjects(),
           getSkills(),
           getCertifications(),
           getAchievements(),
-          getTimeline().catch(() => []),
           getMessages().catch(() => []),
           getStats().catch(() => null),
           getEducations().catch(() => [])
@@ -60,13 +55,11 @@ export default function DashboardHome() {
         skills: Array.isArray(skillsData) ? skillsData.length : 0,
         certifications: Array.isArray(certsData) ? certsData.length : 0,
         achievements: Array.isArray(achievementsData) ? achievementsData.length : 0,
-        timeline: Array.isArray(timelineData) ? timelineData.length : 0,
         unreadMessages: Array.isArray(messagesData)
           ? messagesData.filter((m) => !Boolean(m.is_read)).length
           : 0
       });
       setProjects(Array.isArray(projectsData) ? projectsData : []);
-      setRecentTimeline(Array.isArray(timelineData) ? timelineData.slice(0, 4) : []);
     } catch (err) {
       console.error(err);
     }
@@ -214,8 +207,7 @@ export default function DashboardHome() {
       label: 'A certification or achievement',
       done: stats.certifications + stats.achievements > 0,
       route: '/admin/certifications'
-    },
-    { label: 'A timeline post', done: stats.timeline > 0, route: '/admin/timeline' }
+    }
   ];
   const recentProjects = projects.slice(0, 3);
   const completedCount = checklist.filter((c) => c.done).length;
@@ -242,13 +234,6 @@ export default function DashboardHome() {
             }`}
           >
             Inbox: {stats.unreadMessages} unread
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/admin/timeline', { state: { compose: true } })}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-accent text-bg hover:opacity-90 transition-opacity whitespace-nowrap"
-          >
-            + New Post
           </button>
           <button
             onClick={() => navigate('/')}
@@ -518,14 +503,7 @@ export default function DashboardHome() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 pt-4 border-t border-border">
-            <button
-              onClick={() => navigate('/admin/timeline')}
-              className="p-2.5 rounded-lg bg-surface border border-border text-xs text-left hover:border-accent/50 transition-colors"
-            >
-              <span className="text-accent font-bold block">+ Timeline</span>
-              <span className="text-muted text-[11px]">{stats.timeline} posts</span>
-            </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5 pt-4 border-t border-border">
             <button
               onClick={() => navigate('/admin/certifications')}
               className="p-2.5 rounded-lg bg-surface border border-border text-xs text-left hover:border-accent/50 transition-colors"
@@ -542,88 +520,6 @@ export default function DashboardHome() {
             </button>
           </div>
         </div>
-      </div>
-
-      {/* Recent Timeline Feed */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-border">
-          <div>
-            <h3 className="text-base font-bold text-text">Recent Timeline Activity</h3>
-            <p className="text-[11px] text-muted mt-0.5">
-              Latest updates published to your public developer timeline ({stats.timeline} total)
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => navigate('/admin/timeline')}
-              className="text-xs text-accent hover:underline"
-            >
-              Manage all →
-            </button>
-          </div>
-        </div>
-
-        {recentTimeline.length === 0 ? (
-          <div className="py-8 text-center space-y-3">
-            <p className="text-xs text-muted">
-              No timeline posts yet. Share what you learned, built, or achieved!
-            </p>
-            <button
-              onClick={() => navigate('/admin/timeline')}
-              className="px-4 py-2 rounded-lg bg-accent text-bg text-xs font-bold hover:opacity-90"
-            >
-              + Add First Timeline Post
-            </button>
-          </div>
-        ) : (
-          <div className="relative space-y-4 sm:pl-6 sm:border-l sm:border-border">
-            {recentTimeline.map((post) => {
-              const meta = getTimelineCategoryMeta(post.category);
-              const imageUrl = resolveMediaUrl(post.image_url);
-              return (
-                <div
-                  key={post.id}
-                  onClick={() => navigate('/admin/timeline')}
-                  className="relative bg-surface border border-border rounded-lg p-4 hover:border-accent/50 transition-colors cursor-pointer flex flex-col sm:flex-row gap-4 items-start"
-                >
-                  <span className="hidden sm:block absolute -left-[29px] top-5 w-2.5 h-2.5 rounded-full bg-accent border-2 border-card" />
-
-                  {imageUrl && (
-                    <img
-                      src={imageUrl}
-                      alt={post.title}
-                      className="w-full sm:w-24 h-28 sm:h-16 object-cover rounded border border-border shrink-0"
-                    />
-                  )}
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${meta.terminalClass}`}>
-                        {meta.terminalTag}
-                      </span>
-                      <span className="text-[11px] text-accent">
-                        {formatDate(post.event_date)}
-                      </span>
-                    </div>
-                    <h4 className="text-sm font-bold text-text truncate">{post.title}</h4>
-                    <p className="text-xs text-muted mt-1 line-clamp-2 leading-relaxed">
-                      {post.content}
-                    </p>
-                    {Array.isArray(post.tags) && post.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mt-2">
-                        {post.tags.map((tag) => (
-                          <span key={tag} className="text-[11px] text-accent">
-                            [{tag}]
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
     </div>
   );

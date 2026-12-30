@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { countVisit } from '../api';
 import { formatPeriod, getCurrentEducations, getStudyName } from '../utils/experience';
-import { formatDate, groupSkills, hasValidUrl, resolveMediaUrl } from '../utils/site';
+import { groupSkills, hasValidUrl, resolveMediaUrl } from '../utils/site';
 
 const QUICK_COMMANDS = ['help', 'about', 'skills', 'projects', 'contact'];
 const linkClass = 'text-accent hover:underline';
@@ -14,7 +14,7 @@ const External = ({ href, onClick, children }) => (
 );
 
 export default function Terminal({ data }) {
-  const { settings, skills, projects, timeline, experiences, educations, certifications, achievements } = data;
+  const { settings, skills, projects, experiences, educations, certifications, achievements } = data;
   const [entries, setEntries] = useState([]);
   const [input, setInput] = useState('');
   const [historyIndex, setHistoryIndex] = useState(null);
@@ -120,15 +120,6 @@ export default function Terminal({ data }) {
         navigate(`/projects/${project.slug}`);
         return `Opening ${project.title}...`;
       }
-    },
-    timeline: {
-      info: 'my latest updates',
-      run: () =>
-        list(timeline.slice(0, 5), 'No updates yet.', (post) => (
-          <>
-            <span className="text-green">{formatDate(post.event_date)}</span> {post.title}
-          </>
-        ))
     },
     certs: {
       info: 'certifications',

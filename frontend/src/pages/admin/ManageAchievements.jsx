@@ -5,7 +5,6 @@ import { useConfirm } from '../../components/admin/ConfirmDialog';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL, formatDate, hasValidUrl, toDateInput } from '../../utils/site';
-import { publishToTimeline } from '../../utils/timeline';
 
 export default function ManageAchievements() {
   const confirm = useConfirm();
@@ -19,7 +18,6 @@ export default function ManageAchievements() {
   const [description, setDescription] = useState('');
   const [date, setDate] = useState('');
   const [url, setUrl] = useState('');
-  const [postToTimeline, setPostToTimeline] = useState(true);
   const [status, setStatus] = useState({ type: '', text: '' });
 
   const loadItems = async () => {
@@ -44,7 +42,6 @@ export default function ManageAchievements() {
     setDescription('');
     setDate('');
     setUrl('');
-    setPostToTimeline(true);
   };
 
   const openCreateModal = () => {
@@ -53,7 +50,6 @@ export default function ManageAchievements() {
     setDescription('');
     setDate('');
     setUrl('');
-    setPostToTimeline(true);
     setStatus({ type: '', text: '' });
     setIsModalOpen(true);
   };
@@ -64,7 +60,6 @@ export default function ManageAchievements() {
     setDescription(item.description || '');
     setDate(toDateInput(item.date_earned));
     setUrl(item.url || '');
-    setPostToTimeline(false);
     setStatus({ type: '', text: '' });
     setIsModalOpen(true);
   };
@@ -84,20 +79,17 @@ export default function ManageAchievements() {
           title,
           description,
           date_earned: date,
-          url,
-          post_to_timeline: postToTimeline
+          url
         })
       });
 
       if (res.ok) {
         const wasEdit = Boolean(editId);
-        const saved = await res.json().catch(() => ({}));
-        const alsoPosted = saved.timeline_posted;
         closeModal();
         await loadItems();
         setStatus({
           type: 'success',
-          text: `${wasEdit ? 'Achievement updated' : 'Achievement saved'}${alsoPosted ? ' and posted to Timeline' : ''}!`
+          text: `${wasEdit ? 'Achievement updated' : 'Achievement saved'}!`
         });
       } else {
         const data = await res.json().catch(() => ({}));
@@ -107,27 +99,6 @@ export default function ManageAchievements() {
       setStatus({ type: 'error', text: 'Network error while saving achievement.' });
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handlePostToTimeline = async (item) => {
-    setStatus({ type: '', text: '' });
-    try {
-      const res = await publishToTimeline({
-        title: item.title,
-        content: item.description || item.title,
-        category: 'achievement',
-        eventDate: toDateInput(item.date_earned),
-        tags: ['Achievement'],
-        linkUrl: item.url || ''
-      });
-      if (res.ok) {
-        setStatus({ type: 'success', text: `Posted "${item.title}" to Timeline!` });
-      } else {
-        setStatus({ type: 'error', text: res.error || 'Failed to post achievement to Timeline.' });
-      }
-    } catch {
-      setStatus({ type: 'error', text: 'Network error while posting to Timeline.' });
     }
   };
 
@@ -245,18 +216,6 @@ export default function ManageAchievements() {
             />
           </div>
 
-          <label className="flex items-center gap-3 bg-surface border border-border p-3 rounded-lg cursor-pointer hover:border-accent/50 transition-colors">
-            <input
-              type="checkbox"
-              checked={postToTimeline}
-              onChange={(e) => setPostToTimeline(e.target.checked)}
-              className="w-4 h-4 accent-[#22D3EE] shrink-0"
-            />
-            <span className="text-xs text-text">
-              Also post this achievement to Journey Timeline
-            </span>
-          </label>
-
           <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
             <button
               type="button"
@@ -333,13 +292,6 @@ export default function ManageAchievements() {
                     </td>
                     <td className="w-full lg:w-auto lg:table-cell lg:p-4 lg:text-right">
                       <div className="flex lg:justify-end gap-5 lg:gap-3 pt-2 lg:pt-0 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handlePostToTimeline(item)}
-                          className="text-green hover:underline"
-                        >
-                          + Timeline
-                        </button>
                         <button onClick={() => handleEdit(item)} className="text-accent hover:underline">
                           Edit
                         </button>

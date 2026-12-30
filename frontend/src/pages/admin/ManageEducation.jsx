@@ -34,7 +34,6 @@ export default function ManageEducation() {
   const [form, setForm] = useState(null); // null while closed
   const [editId, setEditId] = useState(null);
   const [image, setImage] = useState(null); // null, { src } or { src, file }
-  const [postToTimeline, setPostToTimeline] = useState(false);
   const [changed, setChanged] = useState(false);
 
   const loadEducations = async () => {
@@ -71,7 +70,6 @@ export default function ManageEducation() {
         : EMPTY_FORM
     );
     setImage(item?.image_url ? { src: resolveMediaUrl(item.image_url) } : null);
-    setPostToTimeline(false);
     setChanged(false);
     setStatus(EMPTY_STATUS);
   };
@@ -95,7 +93,6 @@ export default function ManageEducation() {
       skills: JSON.stringify(splitTags(form.skills)),
       skill_categories: JSON.stringify(form.skill_categories)
     }).forEach(([key, value]) => formData.append(key, value));
-    formData.append('post_to_timeline', postToTimeline ? 'true' : 'false');
     if (image?.file) formData.append('image', image.file);
     else if (!image) formData.append('remove_image', 'true');
 
@@ -110,7 +107,7 @@ export default function ManageEducation() {
         await loadEducations();
         setStatus({
           type: 'success',
-          text: `"${form.school.trim()}" saved${data.timeline_posted ? ' and posted to Timeline' : ''}!`
+          text: `"${form.school.trim()}" saved!`
         });
       } else {
         setStatus({ type: 'error', text: data.error || 'Failed to save education.' });
@@ -290,16 +287,7 @@ export default function ManageEducation() {
               onCategoriesChange={(skill_categories) => update({ skill_categories })}
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-muted hover:text-text">
-                <input
-                  type="checkbox"
-                  checked={postToTimeline}
-                  onChange={(e) => setPostToTimeline(e.target.checked)}
-                  className="w-4 h-4 accent-[#22D3EE]"
-                />
-                Also post to Timeline
-              </label>
+            <div className="flex justify-end pt-4 border-t border-border">
               <div className="flex items-center gap-3">
                 <button
                   type="button"

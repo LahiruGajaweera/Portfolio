@@ -6,7 +6,6 @@ import AdminModal from '../../components/admin/AdminModal';
 import SkillsField from '../../components/admin/SkillsField';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL, formatDate, getProjectTags, resolveMediaUrl, splitTags, toDateInput } from '../../utils/site';
-import { publishToTimeline } from '../../utils/timeline';
 
 const MAX_IMAGES = 7; // the cover and 6 screenshots
 const EMPTY_CASE_STUDY = { my_role: '', problem: '', challenges: '', result: '' };
@@ -37,7 +36,6 @@ export default function ManageProjects() {
   const [projectDate, setProjectDate] = useState('');
   const [initialDate, setInitialDate] = useState('');
   const [featured, setFeatured] = useState(false);
-  const [postToTimeline, setPostToTimeline] = useState(true);
   const [caseStudy, setCaseStudy] = useState(EMPTY_CASE_STUDY);
   // The first image is the cover. Saved images have a url, newly picked ones a file: { src, url } or { src, file }
   const [images, setImages] = useState([]);
@@ -117,7 +115,6 @@ export default function ManageProjects() {
     setProjectDate(toDateInput(new Date()));
     setInitialDate(toDateInput(new Date()));
     setFeatured(false);
-    setPostToTimeline(true);
     setCaseStudy(EMPTY_CASE_STUDY);
     resetImages();
     setIsEditing(false);
@@ -135,7 +132,6 @@ export default function ManageProjects() {
     setProjectDate(toDateInput(p.created_at));
     setInitialDate(toDateInput(p.created_at));
     setFeatured(Boolean(p.featured));
-    setPostToTimeline(false);
     setCaseStudy({
       my_role: p.my_role || '',
       problem: p.problem || '',
@@ -192,7 +188,6 @@ export default function ManageProjects() {
     // Sent only when changed, so an untouched project keeps its exact original time
     if (projectDate && projectDate !== initialDate) formData.append('project_date', projectDate);
     formData.append('featured', featured ? 'true' : 'false');
-    formData.append('post_to_timeline', postToTimeline ? 'true' : 'false');
     formData.append('existing_image_url', cover?.url || '');
     if (cover?.file) formData.append('image', cover.file);
     Object.entries(caseStudy).forEach(([key, value]) => formData.append(key, value));
@@ -210,13 +205,11 @@ export default function ManageProjects() {
 
       if (res.ok) {
         const wasEdit = Boolean(editId);
-        const saved = await res.json().catch(() => ({}));
-        const alsoPosted = editId ? postToTimeline : saved.timeline_posted;
         resetForm();
         await loadProjects();
         setStatus({
           type: 'success',
-          text: `${wasEdit ? 'Project updated' : 'Project created'}${alsoPosted ? ' and posted to Timeline' : ''}!`
+          text: `${wasEdit ? 'Project updated' : 'Project created'}!`
         });
       } else {
         const data = await res.json().catch(() => ({}));
@@ -492,16 +485,7 @@ export default function ManageProjects() {
           </div>
 
           {/* Modal Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
-            <label className="flex items-center gap-2 cursor-pointer text-xs text-muted hover:text-text">
-              <input
-                type="checkbox"
-                checked={postToTimeline}
-                onChange={(e) => setPostToTimeline(e.target.checked)}
-                className="w-4 h-4 accent-[#22D3EE]"
-              />
-              <span>Also post to Journey Timeline</span>
-            </label>
+          <div className="flex justify-end pt-4 border-t border-border">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -588,29 +572,6 @@ export default function ManageProjects() {
                     </td>
                     <td className="w-full lg:w-auto lg:table-cell lg:p-4 lg:text-right">
                       <div className="flex lg:justify-end gap-5 lg:gap-3 pt-2 lg:pt-0 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setStatus({ type: '', text: '' });
-                            const res = await publishToTimeline({
-                              title: `Built ${p.title}`,
-                              content: p.description,
-                              category: 'project',
-                              eventDate: toDateInput(p.created_at),
-                              tags: getProjectTags(p),
-                              existingImageUrl: p.image_url || '',
-                              linkUrl: p.demo_url || p.source_url || ''
-                            });
-                            setStatus(
-                              res.ok
-                                ? { type: 'success', text: `Posted "${p.title}" to Timeline!` }
-                                : { type: 'error', text: res.error || 'Failed to post project to Timeline.' }
-                            );
-                          }}
-                          className="text-green hover:underline"
-                        >
-                          + Timeline
-                        </button>
                         <button onClick={() => handleEditClick(p)} className="text-accent hover:underline">Edit</button>
                         <button onClick={() => handleDelete(p)} className="text-red hover:underline">Delete</button>
                       </div>

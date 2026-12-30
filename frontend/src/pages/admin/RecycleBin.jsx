@@ -11,7 +11,6 @@ const TYPE_LABELS = {
   skill: 'Skill',
   certification: 'Certification',
   achievement: 'Achievement',
-  timeline_post: 'Timeline post',
   message: 'Message'
 };
 

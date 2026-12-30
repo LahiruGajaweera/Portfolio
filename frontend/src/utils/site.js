@@ -1,4 +1,5 @@
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+// Online, the API serves this site itself, so its address is the same and stays empty here
+export const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
 
 /**
  * Returns true when a URL is non-empty and not a placeholder '#'.

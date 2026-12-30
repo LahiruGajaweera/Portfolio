@@ -157,7 +157,7 @@ export default function ProjectsPage() {
           ))}
         </div>
 
-        {/* Chronological Timeline List */}
+        {/* Projects by date */}
         {sortedProjects.length === 0 ? (
           <div className="bg-card border border-border rounded-lg p-10 text-center text-muted text-sm">
             No projects matched this filter.
@@ -169,7 +169,7 @@ export default function ProjectsPage() {
                 key={project.id}
                 className="relative bg-surface border border-border rounded-lg hover:border-accent/50 transition-colors"
               >
-                {/* Timeline dot on desktop */}
+                {/* Dot on the line, on desktop */}
                 <span className="hidden md:block absolute -left-[39px] top-5 w-3 h-3 rounded-full bg-accent border-2 border-bg shadow-[0_0_10px_rgba(34,211,238,0.6)]" />
 
                 {/* Terminal Title Bar */}
