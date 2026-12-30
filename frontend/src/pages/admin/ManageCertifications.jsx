@@ -1,21 +1,36 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminFetch, getCertifications } from '../../api';
+import Form from '../../components/Form';
+import { useConfirm } from '../../components/admin/ConfirmDialog';
 import AdminModal from '../../components/admin/AdminModal';
+import ImageField from '../../components/admin/ImageField';
+import SkillsField from '../../components/admin/SkillsField';
 import StatusBanner from '../../components/admin/StatusBanner';
-import { API_URL, formatDate, hasValidUrl, toDateInput } from '../../utils/site';
+import { inputClass, labelClass } from '../../components/admin/formStyles';
+import { API_URL, formatDate, hasValidUrl, resolveMediaUrl, splitTags, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
+const EMPTY_FORM = {
+  title: '',
+  issuer: '',
+  date_earned: '',
+  expiry_date: '',
+  credential_id: '',
+  credential_url: '',
+  skills: ''
+};
+
 export default function ManageCertifications() {
+  const confirm = useConfirm();
   const [certs, setCerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [editId, setEditId] = useState(null);
-  const [title, setTitle] = useState('');
-  const [issuer, setIssuer] = useState('');
-  const [date, setDate] = useState('');
-  const [url, setUrl] = useState('');
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [image, setImage] = useState(null); // null, { src } or { src, file }
+  const [changed, setChanged] = useState(false);
   const [postToTimeline, setPostToTimeline] = useState(true);
   const [status, setStatus] = useState({ type: '', text: '' });
 
@@ -37,53 +52,57 @@ export default function ManageCertifications() {
   const closeModal = () => {
     setIsModalOpen(false);
     setEditId(null);
-    setTitle('');
-    setIssuer('');
-    setDate('');
-    setUrl('');
-    setPostToTimeline(true);
+    setForm(EMPTY_FORM);
+    setImage(null);
   };
 
-  const openCreateModal = () => {
-    setEditId(null);
-    setTitle('');
-    setIssuer('');
-    setDate('');
-    setUrl('');
-    setPostToTimeline(true);
+  const openModal = (cert) => {
+    setEditId(cert?.id ?? null);
+    setForm(
+      cert
+        ? {
+            title: cert.title || '',
+            issuer: cert.issuer || '',
+            date_earned: toDateInput(cert.date_earned),
+            expiry_date: toDateInput(cert.expiry_date),
+            credential_id: cert.credential_id || '',
+            credential_url: cert.credential_url || '',
+            skills: (cert.skills || []).join(', ')
+          }
+        : EMPTY_FORM
+    );
+    setImage(cert?.image_url ? { src: resolveMediaUrl(cert.image_url) } : null);
+    setChanged(false);
+    setPostToTimeline(!cert);
     setStatus({ type: '', text: '' });
     setIsModalOpen(true);
   };
 
-  const handleEdit = (cert) => {
-    setEditId(cert.id);
-    setTitle(cert.title || '');
-    setIssuer(cert.issuer || '');
-    setDate(toDateInput(cert.date_earned));
-    setUrl(cert.credential_url || '');
-    setPostToTimeline(false);
-    setStatus({ type: '', text: '' });
-    setIsModalOpen(true);
+  const update = (values) => {
+    setForm((prev) => ({ ...prev, ...values }));
+    setChanged(true);
   };
+
+  const issuers = Array.from(new Set(certs.map((cert) => cert.issuer)));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     setStatus({ type: '', text: '' });
+
+    const formData = new FormData();
+    Object.entries({ ...form, skills: JSON.stringify(splitTags(form.skills)) }).forEach(([key, value]) => formData.append(key, value));
+    formData.append('post_to_timeline', postToTimeline ? 'true' : 'false');
+    if (image?.file) formData.append('image', image.file);
+    else if (!image) formData.append('remove_image', 'true');
+
     const method = editId ? 'PUT' : 'POST';
     const endpoint = editId ? `${API_URL}/api/certifications/${editId}` : `${API_URL}/api/certifications`;
 
     try {
       const res = await adminFetch(endpoint, {
         method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title,
-          issuer,
-          date_earned: date,
-          credential_url: url,
-          post_to_timeline: postToTimeline
-        })
+        body: formData
       });
 
       if (res.ok) {
@@ -107,14 +126,19 @@ export default function ManageCertifications() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this certification?')) return;
+  const handleDelete = async ({ id, title: itemTitle }) => {
+    const ok = await confirm({
+      title: `Delete "${itemTitle}"?`,
+      text: 'This certification will be removed from your site. You can restore it from the Recycle Bin.',
+      action: 'Delete'
+    });
+    if (!ok) return;
     setStatus({ type: '', text: '' });
-    const res = await adminFetch(`${API_URL}/api/certifications/${id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await adminFetch(`${API_URL}/api/certifications/${id}`, { method: 'DELETE' }).catch(() => null);
+    if (res?.ok) {
       if (editId === id) closeModal();
       await loadCerts();
-      setStatus({ type: 'success', text: 'Certification deleted.' });
+      setStatus({ type: 'success', text: 'Certification moved to the Recycle Bin.' });
     } else {
       setStatus({ type: 'error', text: 'Failed to delete certification.' });
     }
@@ -142,7 +166,7 @@ export default function ManageCertifications() {
         </div>
         <button
           type="button"
-          onClick={openCreateModal}
+          onClick={() => openModal()}
           className="bg-accent text-bg font-bold px-4 py-2 rounded text-sm hover:opacity-90 transition-opacity"
         >
           + Add Certification
@@ -158,64 +182,117 @@ export default function ManageCertifications() {
         open={isModalOpen}
         onClose={closeModal}
         status={status}
+        changed={changed}
         title={editId ? 'Edit Certification' : 'Add Certification'}
-        subtitle="Enter credential details below. Press Esc or ✕ to close."
+        subtitle="The details are the same as on LinkedIn. Only the title and issuer are required."
       >
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                Certification Title <span className="text-red">*</span>
-              </label>
-              <input
-                required
-                autoFocus
-                placeholder="e.g., AWS Cloud Practitioner"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-              />
-            </div>
+        <Form onSubmit={handleSubmit} onInvalid={(text) => setStatus({ type: 'error', text })} className="p-6 space-y-4">
+          <div>
+            <label htmlFor="cert-title" className={labelClass}>
+              Certification Title <span className="text-red">*</span>
+            </label>
+            <input
+              id="cert-title"
+              required
+              autoFocus
+              maxLength={255}
+              placeholder="e.g., AWS Cloud Practitioner"
+              value={form.title}
+              onChange={(e) => update({ title: e.target.value })}
+              className={inputClass}
+            />
+          </div>
 
-            <div>
-              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                Issuer <span className="text-red">*</span>
-              </label>
-              <input
-                required
-                placeholder="e.g., Coursera, AWS"
-                value={issuer}
-                onChange={(e) => setIssuer(e.target.value)}
-                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
-              />
-            </div>
+          <div>
+            <label htmlFor="cert-issuer" className={labelClass}>
+              Issuer <span className="text-red">*</span>
+            </label>
+            <input
+              id="cert-issuer"
+              required
+              maxLength={255}
+              list="cert-issuers"
+              placeholder="e.g., Amazon Web Services"
+              value={form.issuer}
+              onChange={(e) => update({ issuer: e.target.value })}
+              className={inputClass}
+            />
+            <datalist id="cert-issuers">
+              {issuers.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                Date Earned
+              <label htmlFor="cert-issued" className={labelClass}>
+                Issue Date
               </label>
               <input
+                id="cert-issued"
                 type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text focus:outline-none focus:border-accent"
+                value={form.date_earned}
+                onChange={(e) => update({ date_earned: e.target.value })}
+                className={inputClass}
               />
             </div>
-
             <div>
-              <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
-                Credential URL (optional)
+              <label htmlFor="cert-expiry" className={labelClass}>
+                Expiry Date
               </label>
               <input
+                id="cert-expiry"
+                type="date"
+                value={form.expiry_date}
+                onChange={(e) => update({ expiry_date: e.target.value })}
+                className={inputClass}
+              />
+              <p className="text-[11px] text-muted mt-1">Leave empty if it does not expire.</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="cert-id" className={labelClass}>
+                Credential ID
+              </label>
+              <input
+                id="cert-id"
+                maxLength={255}
+                placeholder="e.g., ABC-123456"
+                value={form.credential_id}
+                onChange={(e) => update({ credential_id: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="cert-url" className={labelClass}>
+                Credential URL
+              </label>
+              <input
+                id="cert-url"
+                type="url"
+                maxLength={500}
                 placeholder="https://..."
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                className="w-full bg-surface border border-border rounded-lg p-2.5 text-sm text-text placeholder:text-muted/50 focus:outline-none focus:border-accent"
+                value={form.credential_url}
+                onChange={(e) => update({ credential_url: e.target.value })}
+                className={inputClass}
               />
             </div>
           </div>
+
+          <ImageField
+            label="Certificate Image or Badge"
+            hint="JPG, PNG, WebP or GIF, up to 5 MB."
+            image={image}
+            onChange={(next) => {
+              setImage(next);
+              setChanged(true);
+            }}
+          />
+
+          <SkillsField id="cert-skills" value={form.skills} onChange={(skills) => update({ skills })} />
 
           <label className="flex items-center gap-3 bg-surface border border-border p-3 rounded-lg cursor-pointer hover:border-accent/50 transition-colors">
             <input
@@ -245,7 +322,7 @@ export default function ManageCertifications() {
               {saving ? 'Saving...' : editId ? 'Update Certification' : 'Save Certification'}
             </button>
           </div>
-        </form>
+        </Form>
       </AdminModal>
 
       {/* Search Bar */}
@@ -283,7 +360,14 @@ export default function ManageCertifications() {
               <tbody className="block lg:table-row-group">
                 {filteredCerts.map((c) => (
                   <tr key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 lg:p-0 lg:table-row border-b border-border last:border-0 hover:bg-surface/50">
-                    <td className="w-full lg:w-auto lg:table-cell lg:p-4 font-bold">{c.title}</td>
+                    <td className="w-full lg:w-auto lg:table-cell lg:p-4 font-bold">
+                      <div className="flex items-center gap-3">
+                        {c.image_url && (
+                          <img src={resolveMediaUrl(c.image_url)} alt="" className="w-10 h-10 object-contain rounded bg-white border border-border shrink-0" />
+                        )}
+                        {c.title}
+                      </div>
+                    </td>
                     <td className="lg:table-cell lg:p-4">{c.issuer}</td>
                     <td className="lg:table-cell lg:p-4 text-muted whitespace-nowrap">
                       {formatDate(c.date_earned)}
@@ -313,7 +397,8 @@ export default function ManageCertifications() {
                               content: `Completed certification from ${c.issuer}.`,
                               category: 'certification',
                               eventDate: toDateInput(c.date_earned),
-                              tags: [c.issuer],
+                              tags: [c.issuer, ...(c.skills || [])],
+                              existingImageUrl: c.image_url || '',
                               linkUrl: c.credential_url || ''
                             });
                             setStatus(
@@ -326,8 +411,8 @@ export default function ManageCertifications() {
                         >
                           + Timeline
                         </button>
-                        <button onClick={() => handleEdit(c)} className="text-accent hover:underline">Edit</button>
-                        <button onClick={() => handleDelete(c.id)} className="text-red hover:underline">Delete</button>
+                        <button onClick={() => openModal(c)} className="text-accent hover:underline">Edit</button>
+                        <button onClick={() => handleDelete(c)} className="text-red hover:underline">Delete</button>
                       </div>
                     </td>
                   </tr>

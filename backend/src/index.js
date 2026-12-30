@@ -129,13 +129,63 @@ const removeUnusedUpload = async (url) => {
       `SELECT 1 FROM projects WHERE image_url = ? OR JSON_CONTAINS(screenshots, JSON_QUOTE(?))
        UNION ALL SELECT 1 FROM timeline_posts WHERE image_url = ?
        UNION ALL SELECT 1 FROM certifications WHERE image_url = ?
+       UNION ALL SELECT 1 FROM experiences WHERE image_url = ?
        UNION ALL SELECT 1 FROM settings WHERE avatar_url = ? OR cv_url = ?
+       UNION ALL SELECT 1 FROM recycle_bin
+         WHERE data->>'$.image_url' = ? OR JSON_CONTAINS(data->'$.screenshots', JSON_QUOTE(?))
        LIMIT 1`,
-      [url, url, url, url, url, url]
+      Array(9).fill(url)
     );
     if (rows.length === 0) await unlink(path.join(UPLOADS_DIR, name));
   } catch (err) {
     if (err.code !== 'ENOENT') console.error('Could not remove unused upload:', err.message);
+  }
+};
+
+// Runs the queries of `work` together: if one fails, none of them is kept
+const inTransaction = async (work) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await work(connection);
+    await connection.commit();
+    return result;
+  } catch (err) {
+    await connection.rollback();
+    throw err;
+  } finally {
+    connection.release();
+  }
+};
+
+// The tables whose items go to the recycle bin
+const BIN_TABLES = {
+  project: 'projects',
+  skill: 'skills',
+  certification: 'certifications',
+  achievement: 'achievements',
+  experience: 'experiences',
+  timeline_post: 'timeline_posts',
+  message: 'messages'
+};
+
+// Handles a delete by moving the item to the recycle bin. Its images stay until it leaves the bin.
+const moveToBin = (type) => async (req, res) => {
+  try {
+    await inTransaction(async (connection) => {
+      const [rows] = await connection.query('SELECT * FROM ?? WHERE id = ? FOR UPDATE', [BIN_TABLES[type], req.params.id]);
+      if (rows.length === 0) return; // already deleted
+      const [item] = rows;
+      await connection.query('INSERT INTO recycle_bin (item_type, title, data) VALUES (?, ?, ?)', [
+        type,
+        item.title ?? item.name ?? item.company,
+        JSON.stringify(item)
+      ]);
+      await connection.query('DELETE FROM ?? WHERE id = ?', [BIN_TABLES[type], item.id]);
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    sendServerError(res, err);
   }
 };
 
@@ -155,6 +205,14 @@ const contactLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many messages sent. Please try again later.' }
+});
+
+const statsLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests.' }
 });
 
 // Middleware to protect admin routes
@@ -288,6 +346,15 @@ const parseTagsInput = (tags) => {
 const parseProjectDate = (value) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? `${value} 12:00:00` : null;
 
+// Trimmed text, or null when there is none
+const cleanText = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
+// The image of an edited item: a new upload, the current one, or none if the form removed it
+const chooseImage = (req, currentUrl) => {
+  if (req.file) return `/uploads/${req.file.filename}`;
+  return req.body.remove_image === 'true' ? null : currentUrl;
+};
+
 const todayIsoDate = () => new Date().toISOString().slice(0, 10);
 
 // Returns false when onlyOnce is set and the same title is already posted in that category
@@ -371,14 +438,7 @@ app.put('/api/skills/:id', requireAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/skills/:id', requireAuth, async (req, res) => {
-  try {
-    await pool.query('DELETE FROM skills WHERE id = ?', [req.params.id]);
-    res.json({ ok: true });
-  } catch (err) {
-    sendServerError(res, err);
-  }
-});
+app.delete('/api/skills/:id', requireAuth, moveToBin('skill'));
 
 app.get('/api/projects', async (_req, res) => {
   const [rows] = await pool.query('SELECT * FROM projects ORDER BY created_at DESC, display_order ASC, id DESC');
@@ -476,15 +536,19 @@ app.put('/api/projects/:id', requireAuth, uploadProjectImages, async (req, res) 
     const [existing] = await pool.query('SELECT slug, image_url, screenshots FROM projects WHERE id = ?', [req.params.id]);
     if (existing.length === 0) return res.status(404).json({ error: 'Project not found.' });
 
-    // The form sends back the screenshots to keep; only ones this project already has are accepted
-    const oldScreenshots = existing[0].screenshots || [];
-    const keep = req.body.existing_screenshots === undefined ? oldScreenshots : parseTagsInput(req.body.existing_screenshots);
+    // The form sends back the screenshots to keep, in order. Only images this project already has are accepted;
+    // one of them can be the old cover.
+    const oldImages = [existing[0].image_url, ...(existing[0].screenshots || [])].filter(Boolean);
+    const keep =
+      req.body.existing_screenshots === undefined
+        ? existing[0].screenshots || []
+        : [...new Set(parseTagsInput(req.body.existing_screenshots))];
     const screenshots = [
-      ...oldScreenshots.filter((url) => keep.includes(url)),
+      ...keep.filter((url) => oldImages.includes(url) && url !== image_url),
       ...uploadedUrls(req.files?.screenshots)
     ];
     if (screenshots.length > MAX_SCREENSHOTS) {
-      return res.status(400).json({ error: `A project can have up to ${MAX_SCREENSHOTS} screenshots.` });
+      return res.status(400).json({ error: `A project can have up to ${MAX_SCREENSHOTS + 1} images.` });
     }
 
     if (isFeatured) {
@@ -501,9 +565,8 @@ app.put('/api/projects/:id', requireAuth, uploadProjectImages, async (req, res) 
       'UPDATE projects SET title=?, slug=?, description=?, tags=?, demo_url=?, source_url=?, image_url=?, featured=?, my_role=?, problem=?, challenges=?, result=?, screenshots=?, created_at=COALESCE(?, created_at) WHERE id=?',
       [title, slug, description, JSON.stringify(parsedTags), demo_url, source_url, image_url, isFeatured, ...readCaseStudy(req.body), JSON.stringify(screenshots), projectDate, req.params.id]
     );
-    if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
-    for (const url of oldScreenshots) {
-      if (!screenshots.includes(url)) await removeUnusedUpload(url);
+    for (const url of oldImages) {
+      if (url !== image_url && !screenshots.includes(url)) await removeUnusedUpload(url);
     }
 
     if (parseBoolFlag(req.body.post_to_timeline)) {
@@ -542,16 +605,7 @@ app.patch('/api/projects/:id/featured', requireAuth, async (req, res) => {
 });
 
 // Delete a project
-app.delete('/api/projects/:id', requireAuth, async (req, res) => {
-  try {
-    const [existing] = await pool.query('SELECT image_url, screenshots FROM projects WHERE id = ?', [req.params.id]);
-    await pool.query('DELETE FROM projects WHERE id = ?', [req.params.id]);
-    for (const url of [existing[0]?.image_url, ...(existing[0]?.screenshots || [])]) await removeUnusedUpload(url);
-    res.json({ ok: true });
-  } catch (err) {
-    sendServerError(res, err);
-  }
-});
+app.delete('/api/projects/:id', requireAuth, moveToBin('project'));
 
 // --- ADMIN SETTINGS ROUTES ---
 
@@ -627,62 +681,184 @@ app.get('/api/certifications', async (_req, res) => {
   res.json(rows);
 });
 
-app.post('/api/certifications', requireAuth, async (req, res) => {
-  const { title, issuer, date_earned, credential_url } = req.body;
+// Reads and checks the certification form; `error` is set when it cannot be saved
+const readCertification = (body) => {
+  const cert = {
+    title: cleanText(body.title),
+    issuer: cleanText(body.issuer),
+    date_earned: cleanText(body.date_earned),
+    expiry_date: cleanText(body.expiry_date),
+    credential_id: cleanText(body.credential_id),
+    credential_url: cleanText(body.credential_url),
+    skills: parseTagsInput(body.skills)
+  };
+  let error = null;
+  if (!cert.title || !cert.issuer) error = 'Certification title and issuer are required.';
+  else if (cert.date_earned && cert.expiry_date && cert.expiry_date < cert.date_earned) {
+    error = 'The expiry date is before the issue date.';
+  }
+  return { cert, error };
+};
+
+const postCertificationToTimeline = (cert, imageUrl) =>
+  insertTimelinePost({
+    onlyOnce: true,
+    title: `Earned ${cert.title}`,
+    content: `Completed certification from ${cert.issuer}.`,
+    category: 'certification',
+    eventDate: cert.date_earned || todayIsoDate(),
+    tags: [cert.issuer, ...cert.skills],
+    imageUrl,
+    linkUrl: cert.credential_url
+  });
+
+app.post('/api/certifications', requireAuth, upload.single('image'), async (req, res) => {
+  const { cert, error } = readCertification(req.body);
+  if (error) return res.status(400).json({ error });
+  const image_url = req.file ? `/uploads/${req.file.filename}` : null;
   try {
-    await pool.query(
-      'INSERT INTO certifications (title, issuer, date_earned, credential_url) VALUES (?, ?, ?, ?)',
-      [title, issuer, date_earned || null, credential_url]
-    );
-
-    let timelinePosted = false;
-    if (parseBoolFlag(req.body.post_to_timeline)) {
-      timelinePosted = await insertTimelinePost({
-        onlyOnce: true,
-        title: `Earned ${title}`,
-        content: `Completed certification from ${issuer}.`,
-        category: 'certification',
-        eventDate: date_earned || todayIsoDate(),
-        tags: [issuer],
-        linkUrl: credential_url || null
-      });
-    }
-
+    await pool.query('INSERT INTO certifications SET ?', [{ ...cert, skills: JSON.stringify(cert.skills), image_url }]);
+    const timelinePosted =
+      parseBoolFlag(req.body.post_to_timeline) && (await postCertificationToTimeline(cert, image_url));
     res.json({ ok: true, timeline_posted: timelinePosted });
   } catch (err) { sendServerError(res, err); }
 });
 
-app.put('/api/certifications/:id', requireAuth, async (req, res) => {
-  const { title, issuer, date_earned, credential_url } = req.body;
+app.put('/api/certifications/:id', requireAuth, upload.single('image'), async (req, res) => {
+  const { cert, error } = readCertification(req.body);
+  if (error) return res.status(400).json({ error });
   try {
-    await pool.query(
-      'UPDATE certifications SET title = ?, issuer = ?, date_earned = ?, credential_url = ? WHERE id = ?',
-      [title, issuer, date_earned || null, credential_url || null, req.params.id]
-    );
-
-    let timelinePosted = false;
-    if (parseBoolFlag(req.body.post_to_timeline)) {
-      timelinePosted = await insertTimelinePost({
-        onlyOnce: true,
-        title: `Earned ${title}`,
-        content: `Completed certification from ${issuer}.`,
-        category: 'certification',
-        eventDate: date_earned || todayIsoDate(),
-        tags: [issuer],
-        linkUrl: credential_url || null
-      });
-    }
-
+    const [existing] = await pool.query('SELECT image_url FROM certifications WHERE id = ?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: 'Certification not found.' });
+    const image_url = chooseImage(req, existing[0].image_url);
+    await pool.query('UPDATE certifications SET ? WHERE id = ?', [
+      { ...cert, skills: JSON.stringify(cert.skills), image_url },
+      req.params.id
+    ]);
+    if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
+    const timelinePosted =
+      parseBoolFlag(req.body.post_to_timeline) && (await postCertificationToTimeline(cert, image_url));
     res.json({ ok: true, timeline_posted: timelinePosted });
   } catch (err) { sendServerError(res, err); }
 });
 
-app.delete('/api/certifications/:id', requireAuth, async (req, res) => {
+app.delete('/api/certifications/:id', requireAuth, moveToBin('certification'));
+
+// --- WORK EXPERIENCE ROUTES ---
+const EMPLOYMENT_TYPES = ['Internship', 'Full-time', 'Part-time', 'Contract', 'Freelance', 'Trainee', 'Volunteer'];
+const WORK_MODES = ['On-site', 'Hybrid', 'Remote'];
+const MAX_POSITIONS = 20;
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+// Newest first; a position without an end is still held
+const comparePositions = (a, b) =>
+  (b.end ?? '9999').localeCompare(a.end ?? '9999') || b.start.localeCompare(a.start);
+
+// Reads and checks the experience form; `error` is set when it cannot be saved
+const readExperience = (body) => {
+  const experience = { company: cleanText(body.company), company_url: cleanText(body.company_url), positions: [] };
+  const fail = (error) => ({ experience, error });
+  if (!experience.company) return fail('Company name is required.');
+
+  let list;
   try {
-    await pool.query('DELETE FROM certifications WHERE id = ?', [req.params.id]);
-    res.json({ ok: true });
+    list = typeof body.positions === 'string' ? JSON.parse(body.positions) : body.positions;
+  } catch {
+    list = null;
+  }
+  if (!Array.isArray(list) || list.length === 0) return fail('Add at least one position.');
+  if (list.length > MAX_POSITIONS) return fail(`A company can have up to ${MAX_POSITIONS} positions.`);
+
+  for (const item of list) {
+    const title = cleanText(item?.title);
+    if (!title) return fail('Every position needs a job title.');
+    if (!MONTH_PATTERN.test(item.start)) return fail(`Choose the start month and year of "${title}".`);
+    const end = item.end ?? null;
+    if (end !== null && !MONTH_PATTERN.test(end)) return fail(`Choose the end month and year of "${title}".`);
+    if (end !== null && end < item.start) return fail(`The end date of "${title}" is before its start date.`);
+    experience.positions.push({
+      title,
+      employment_type: EMPLOYMENT_TYPES.includes(item.employment_type) ? item.employment_type : null,
+      work_mode: WORK_MODES.includes(item.work_mode) ? item.work_mode : null,
+      location: cleanText(item.location),
+      start: item.start,
+      end,
+      description: cleanText(item.description),
+      skills: parseTagsInput(item.skills)
+    });
+  }
+  experience.positions.sort(comparePositions);
+  return { experience, error: null };
+};
+
+const postExperienceToTimeline = ({ company, company_url, positions }, imageUrl) => {
+  const [{ title, start, description }] = positions;
+  return insertTimelinePost({
+    onlyOnce: true,
+    title: `${positions.length > 1 ? 'Promoted to' : 'Started as'} ${title} at ${company}`,
+    content: description || `${title} at ${company}.`,
+    category: 'milestone',
+    eventDate: `${start}-01`,
+    tags: [company, ...positions[0].skills],
+    imageUrl,
+    linkUrl: company_url
+  });
+};
+
+// Ends the positions still held at the given companies in the month the next job starts
+const leaveCompanies = async (connection, ids, month) => {
+  for (const id of ids) {
+    const [rows] = await connection.query('SELECT positions FROM experiences WHERE id = ? FOR UPDATE', [id]);
+    if (rows.length === 0) continue;
+    const positions = rows[0].positions
+      .map((position) => ({ ...position, end: position.end ?? (month > position.start ? month : position.start) }))
+      .sort(comparePositions);
+    await connection.query('UPDATE experiences SET positions = ? WHERE id = ?', [JSON.stringify(positions), id]);
+  }
+};
+
+app.get('/api/experiences', async (_req, res) => {
+  const [rows] = await pool.query('SELECT * FROM experiences ORDER BY id DESC');
+  res.json(rows.sort((a, b) => comparePositions(a.positions[0], b.positions[0])));
+});
+
+app.post('/api/experiences', requireAuth, upload.single('image'), async (req, res) => {
+  const { experience, error } = readExperience(req.body);
+  if (error) return res.status(400).json({ error });
+  const image_url = req.file ? `/uploads/${req.file.filename}` : null;
+  try {
+    await inTransaction(async (connection) => {
+      const firstStart = experience.positions.map((position) => position.start).sort()[0];
+      await leaveCompanies(connection, parseTagsInput(req.body.leave_ids), firstStart);
+      await connection.query('INSERT INTO experiences SET ?', [
+        { ...experience, positions: JSON.stringify(experience.positions), image_url }
+      ]);
+    });
+    const timelinePosted =
+      parseBoolFlag(req.body.post_to_timeline) && (await postExperienceToTimeline(experience, image_url));
+    res.status(201).json({ ok: true, timeline_posted: timelinePosted });
   } catch (err) { sendServerError(res, err); }
 });
+
+app.put('/api/experiences/:id', requireAuth, upload.single('image'), async (req, res) => {
+  const { experience, error } = readExperience(req.body);
+  if (error) return res.status(400).json({ error });
+  try {
+    const [existing] = await pool.query('SELECT image_url FROM experiences WHERE id = ?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: 'Experience not found.' });
+    const image_url = chooseImage(req, existing[0].image_url);
+    await pool.query('UPDATE experiences SET ? WHERE id = ?', [
+      { ...experience, positions: JSON.stringify(experience.positions), image_url },
+      req.params.id
+    ]);
+    if (existing[0].image_url !== image_url) await removeUnusedUpload(existing[0].image_url);
+    const timelinePosted =
+      parseBoolFlag(req.body.post_to_timeline) && (await postExperienceToTimeline(experience, image_url));
+    res.json({ ok: true, timeline_posted: timelinePosted });
+  } catch (err) { sendServerError(res, err); }
+});
+
+app.delete('/api/experiences/:id', requireAuth, moveToBin('experience'));
 
 // --- ADMIN ACHIEVEMENTS ROUTES ---
 app.get('/api/achievements', async (_req, res) => {
@@ -740,12 +916,7 @@ app.put('/api/achievements/:id', requireAuth, async (req, res) => {
   } catch (err) { sendServerError(res, err); }
 });
 
-app.delete('/api/achievements/:id', requireAuth, async (req, res) => {
-  try {
-    await pool.query('DELETE FROM achievements WHERE id = ?', [req.params.id]);
-    res.json({ ok: true });
-  } catch (err) { sendServerError(res, err); }
-});
+app.delete('/api/achievements/:id', requireAuth, moveToBin('achievement'));
 
 // --- UPLOAD AVATAR ROUTE ---
 app.post('/api/settings/avatar', requireAuth, upload.single('avatar'), async (req, res) => {
@@ -820,10 +991,42 @@ app.patch('/api/messages/:id/read', requireAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/messages/:id', requireAuth, async (req, res) => {
+app.delete('/api/messages/:id', requireAuth, moveToBin('message'));
+
+// --- VISITOR STATS ROUTES ---
+const STAT_EVENTS = ['page_view', 'cv_download'];
+const BOT_PATTERN = /bot|crawl|spider|preview/i;
+
+app.post('/api/stats', statsLimiter, async (req, res) => {
+  const { event } = req.body;
+  if (!STAT_EVENTS.includes(event)) return res.status(400).json({ error: 'Unknown event.' });
+  // The admin's own visits and search engine bots are not visitors
+  if (req.session.userId || BOT_PATTERN.test(req.get('user-agent') || '')) return res.status(204).end();
   try {
-    await pool.query('DELETE FROM messages WHERE id = ?', [req.params.id]);
-    res.json({ ok: true });
+    await pool.query(
+      `INSERT INTO daily_stats (stat_date, event, total) VALUES (CURDATE(), ?, 1)
+       ON DUPLICATE KEY UPDATE total = total + 1`,
+      [event]
+    );
+    res.status(204).end();
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
+app.get('/api/stats', requireAuth, async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT event, SUM(total) AS total,
+         SUM(IF(stat_date > CURDATE() - INTERVAL 7 DAY, total, 0)) AS week,
+         SUM(IF(stat_date = CURDATE(), total, 0)) AS today
+       FROM daily_stats GROUP BY event`
+    );
+    const stats = Object.fromEntries(STAT_EVENTS.map((event) => [event, { total: 0, week: 0, today: 0 }]));
+    for (const { event, total, week, today } of rows) {
+      stats[event] = { total: Number(total), week: Number(week), today: Number(today) }; // SUM arrives as text
+    }
+    res.json(stats);
   } catch (err) {
     sendServerError(res, err);
   }
@@ -900,11 +1103,81 @@ app.put('/api/timeline/:id', requireAuth, upload.single('image'), async (req, re
   }
 });
 
-app.delete('/api/timeline/:id', requireAuth, async (req, res) => {
+app.delete('/api/timeline/:id', requireAuth, moveToBin('timeline_post'));
+
+// --- RECYCLE BIN ROUTES ---
+// Turns the saved JSON back into values for an INSERT
+const toRow = (data) =>
+  Object.fromEntries(
+    Object.entries(data).map(([column, value]) => {
+      if (value && /_at$/.test(column)) return [column, new Date(value)];
+      if (value && typeof value === 'object') return [column, JSON.stringify(value)];
+      return [column, value];
+    })
+  );
+
+const removeBinImages = async (rows) => {
+  for (const { data } of rows) {
+    for (const url of [data.image_url, ...(data.screenshots || [])]) await removeUnusedUpload(url);
+  }
+};
+
+app.get('/api/recycle-bin', requireAuth, async (_req, res) => {
   try {
-    const [existing] = await pool.query('SELECT image_url FROM timeline_posts WHERE id = ?', [req.params.id]);
-    await pool.query('DELETE FROM timeline_posts WHERE id = ?', [req.params.id]);
-    await removeUnusedUpload(existing[0]?.image_url);
+    const [rows] = await pool.query('SELECT id, item_type, title, deleted_at FROM recycle_bin ORDER BY deleted_at DESC, id DESC');
+    res.json(rows);
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
+app.post('/api/recycle-bin/:id/restore', requireAuth, async (req, res) => {
+  try {
+    const result = await inTransaction(async (connection) => {
+      const [rows] = await connection.query('SELECT * FROM recycle_bin WHERE id = ? FOR UPDATE', [req.params.id]);
+      if (rows.length === 0) return null;
+      const { item_type, data } = rows[0];
+      let favouriteRemoved = false;
+
+      if (item_type === 'project') {
+        // While it was in the bin, another project may have taken its link or its favourite place
+        const [sameSlug] = await connection.query('SELECT 1 FROM projects WHERE slug = ?', [data.slug]);
+        if (sameSlug.length > 0) data.slug = await createUniqueSlug(data.title);
+        const [countRows] = await connection.query('SELECT COUNT(*) AS cnt FROM projects WHERE featured = TRUE');
+        if (data.featured && countRows[0].cnt >= 3) {
+          data.featured = 0;
+          favouriteRemoved = true;
+        }
+      }
+
+      await connection.query('INSERT INTO ?? SET ?', [BIN_TABLES[item_type], toRow(data)]);
+      await connection.query('DELETE FROM recycle_bin WHERE id = ?', [req.params.id]);
+      return { ok: true, favourite_removed: favouriteRemoved };
+    });
+    if (!result) return res.status(404).json({ error: 'This item is no longer in the recycle bin.' });
+    res.json(result);
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
+app.delete('/api/recycle-bin/:id', requireAuth, async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT data FROM recycle_bin WHERE id = ?', [req.params.id]);
+    await pool.query('DELETE FROM recycle_bin WHERE id = ?', [req.params.id]);
+    await removeBinImages(rows);
+    res.json({ ok: true });
+  } catch (err) {
+    sendServerError(res, err);
+  }
+});
+
+app.delete('/api/recycle-bin', requireAuth, async (_req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT id, data FROM recycle_bin');
+    // Only the rows read above, so an item deleted at this moment is not lost with its images left behind
+    if (rows.length > 0) await pool.query('DELETE FROM recycle_bin WHERE id IN (?)', [rows.map((row) => row.id)]);
+    await removeBinImages(rows);
     res.json({ ok: true });
   } catch (err) {
     sendServerError(res, err);
@@ -921,7 +1194,7 @@ app.use((err, _req, res, next) => {
   if (err instanceof multer.MulterError) {
     const tooMany = err.code === 'LIMIT_UNEXPECTED_FILE' && err.field === 'screenshots';
     return res.status(400).json({
-      error: tooMany ? `A project can have up to ${MAX_SCREENSHOTS} screenshots.` : 'Invalid file upload.'
+      error: tooMany ? `A project can have up to ${MAX_SCREENSHOTS + 1} images.` : 'Invalid file upload.'
     });
   }
   if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
@@ -929,22 +1202,65 @@ app.use((err, _req, res, next) => {
 });
 
 // --- DATABASE UPDATES ---
-// Adds columns that databases created from an older schema.sql do not have yet
-const PROJECT_COLUMNS = {
-  my_role: 'VARCHAR(255) NULL',
-  problem: 'TEXT NULL',
-  challenges: 'TEXT NULL',
-  result: 'TEXT NULL',
-  screenshots: 'JSON NULL'
+// Adds the tables and columns that databases created from an older schema.sql do not have yet
+const ADDED_COLUMNS = {
+  projects: {
+    my_role: 'VARCHAR(255) NULL',
+    problem: 'TEXT NULL',
+    challenges: 'TEXT NULL',
+    result: 'TEXT NULL',
+    screenshots: 'JSON NULL'
+  },
+  certifications: {
+    expiry_date: 'DATE NULL',
+    credential_id: 'VARCHAR(255) NULL',
+    skills: 'JSON NULL'
+  }
 };
 
+const DAILY_STATS_TABLE = `CREATE TABLE IF NOT EXISTS daily_stats (
+  stat_date DATE NOT NULL,
+  event ENUM('page_view','cv_download') NOT NULL,
+  total INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (stat_date, event)
+) ENGINE=InnoDB`;
+
+const RECYCLE_BIN_TABLE = `CREATE TABLE IF NOT EXISTS recycle_bin (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  item_type VARCHAR(30) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  data JSON NOT NULL,
+  deleted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB`;
+
+const EXPERIENCES_TABLE = `CREATE TABLE IF NOT EXISTS experiences (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  company VARCHAR(255) NOT NULL,
+  company_url VARCHAR(500) NULL,
+  image_url VARCHAR(500) NULL,
+  positions JSON NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB`;
+
 const updateDatabase = async () => {
-  const [rows] = await pool.query('SHOW COLUMNS FROM projects');
-  const present = new Set(rows.map((row) => row.Field));
-  const missing = Object.keys(PROJECT_COLUMNS).filter((name) => !present.has(name));
-  if (missing.length === 0) return;
-  await pool.query(`ALTER TABLE projects ${missing.map((name) => `ADD COLUMN ${name} ${PROJECT_COLUMNS[name]}`).join(', ')}`);
-  console.log(`Added project columns: ${missing.join(', ')}`);
+  await pool.query(DAILY_STATS_TABLE);
+  await pool.query(RECYCLE_BIN_TABLE);
+  await pool.query(EXPERIENCES_TABLE);
+
+  // The first version of the bin listed its item types in an ENUM, which refuses new types
+  const [[itemType]] = await pool.query("SHOW COLUMNS FROM recycle_bin LIKE 'item_type'");
+  if (itemType?.Type?.startsWith('enum')) {
+    await pool.query('ALTER TABLE recycle_bin MODIFY item_type VARCHAR(30) NOT NULL');
+  }
+
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const [rows] = await pool.query(`SHOW COLUMNS FROM ${table}`);
+    const present = new Set(rows.map((row) => row.Field));
+    const missing = Object.keys(columns).filter((name) => !present.has(name));
+    if (missing.length === 0) continue;
+    await pool.query(`ALTER TABLE ${table} ${missing.map((name) => `ADD COLUMN ${name} ${columns[name]}`).join(', ')}`);
+    console.log(`Added ${table} columns: ${missing.join(', ')}`);
+  }
 };
 
 // --- FIRST ADMIN ACCOUNT ---

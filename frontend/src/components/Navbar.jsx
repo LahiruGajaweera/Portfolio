@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export default function Navbar({ settings, sections }) {
   const [open, setOpen] = useState(false);
+  const [activeId, setActiveId] = useState('');
 
   const homeName = (settings?.owner_name || 'portfolio').toLowerCase().trim().replace(/\s+/g, '-');
 
   // Sections without content are not on the page, so they get no link
   const links = [
     { href: '#about', label: 'about' },
+    { href: '#experience', label: 'experience' },
     { href: '#skills', label: 'skills' },
     { href: '#projects', label: 'projects' },
     { href: '#timeline', label: 'timeline' },
@@ -15,6 +17,41 @@ export default function Navbar({ settings, sections }) {
     { href: '#achievements', label: 'achievements' },
     { href: '#contact', label: 'contact' }
   ].filter((link) => sections[link.label] !== false);
+
+  // Highlights the section that is currently near the top third of the screen
+  const ids = links.map((link) => link.href.slice(1)).join(',');
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const sections = ids.split(',').map((id) => document.getElementById(id)).filter(Boolean);
+      const page = document.documentElement;
+      const atBottom = window.scrollY > 0 && window.innerHeight + window.scrollY >= page.scrollHeight - 2;
+      const current = atBottom
+        ? sections.at(-1)
+        : sections.findLast((el) => el.getBoundingClientRect().top <= window.innerHeight * 0.35);
+      setActiveId(current?.id || '');
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [ids]);
+
+  const linkState = (link) => {
+    const isActive = link.href === `#${activeId}`;
+    return {
+      'aria-current': isActive ? 'true' : undefined,
+      color: isActive ? 'text-accent font-bold' : 'text-muted hover:text-accent'
+    };
+  };
 
   return (
     <nav className="sticky top-0 z-50 bg-bg/90 backdrop-blur-md border-b border-border">
@@ -30,7 +67,8 @@ export default function Navbar({ settings, sections }) {
             <a
               key={link.href}
               href={link.href}
-              className="text-muted hover:text-accent transition-colors whitespace-nowrap"
+              aria-current={linkState(link)['aria-current']}
+              className={`${linkState(link).color} transition-colors whitespace-nowrap`}
             >
               {link.label}
             </a>
@@ -64,7 +102,8 @@ export default function Navbar({ settings, sections }) {
               key={link.href}
               href={link.href}
               onClick={() => setOpen(false)}
-              className="py-1.5 text-muted hover:text-accent transition-colors"
+              aria-current={linkState(link)['aria-current']}
+              className={`py-1.5 ${linkState(link).color} transition-colors`}
             >
               <span className="text-green mr-2">&gt;</span>
               {link.label}

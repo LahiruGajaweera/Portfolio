@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { adminFetch, getMessages } from '../../api';
+import { useConfirm } from '../../components/admin/ConfirmDialog';
+import StatusBanner from '../../components/admin/StatusBanner';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 export default function ManageMessages() {
+  const confirm = useConfirm();
+  const [status, setStatus] = useState({ type: '', text: '' });
   const [messages, setMessages] = useState([]);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -14,6 +18,7 @@ export default function ManageMessages() {
       setMessages(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
+      setStatus({ type: 'error', text: 'Failed to load messages.' });
     } finally {
       setLoading(false);
     }
@@ -28,21 +33,31 @@ export default function ManageMessages() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ is_read: !Boolean(msg.is_read) })
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       await loadMessages();
       window.dispatchEvent(new Event('messages-updated'));
+    } else {
+      setStatus({ type: 'error', text: 'Failed to update message.' });
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this message?')) return;
+  const handleDelete = async ({ id, name }) => {
+    const ok = await confirm({
+      title: `Delete the message from ${name}?`,
+      text: 'You can restore it from the Recycle Bin.',
+      action: 'Delete'
+    });
+    if (!ok) return;
     const res = await adminFetch(`${API_URL}/api/messages/${id}`, {
       method: 'DELETE'
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       await loadMessages();
       window.dispatchEvent(new Event('messages-updated'));
+      setStatus({ type: 'success', text: 'Message moved to the Recycle Bin.' });
+    } else {
+      setStatus({ type: 'error', text: 'Failed to delete message.' });
     }
   };
 
@@ -52,6 +67,7 @@ export default function ManageMessages() {
 
   return (
     <div className="w-full space-y-6">
+      <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-accent">Messages</h2>
@@ -147,7 +163,7 @@ export default function ManageMessages() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(msg.id)}
+                    onClick={() => handleDelete(msg)}
                     className="px-3 py-1.5 rounded bg-surface border border-border text-red hover:border-red transition-colors"
                   >
                     Delete

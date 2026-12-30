@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, Outlet, NavLink } from 'react-router-dom';
 import { SESSION_EXPIRED_EVENT, checkAuth, getMessages, logout } from '../../api';
+import { ConfirmProvider } from '../../components/admin/ConfirmDialog';
 import SessionExpired from '../../components/admin/SessionExpired';
 
 export default function AdminLayout() {
@@ -73,6 +74,9 @@ export default function AdminLayout() {
       <NavLink to="/admin/projects" className={navLinkClass} onClick={onNavigate}>
         Projects
       </NavLink>
+      <NavLink to="/admin/experience" className={navLinkClass} onClick={onNavigate}>
+        Experience
+      </NavLink>
       <NavLink to="/admin/skills" className={navLinkClass} onClick={onNavigate}>
         Skills
       </NavLink>
@@ -97,6 +101,9 @@ export default function AdminLayout() {
       </NavLink>
       <NavLink to="/admin/settings" className={navLinkClass} onClick={onNavigate}>
         Settings
+      </NavLink>
+      <NavLink to="/admin/recycle-bin" className={navLinkClass} onClick={onNavigate}>
+        Recycle Bin
       </NavLink>
     </>
   );
@@ -205,7 +212,9 @@ export default function AdminLayout() {
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 lg:p-10 overflow-y-auto md:h-screen">
-        <Outlet />
+        <ConfirmProvider>
+          <Outlet />
+        </ConfirmProvider>
       </main>
 
       {sessionExpired && (

@@ -27,9 +27,20 @@ export const login = (email, password) => fetch(`${API_URL}/api/login`, {
 });
 export const logout = () => fetch(`${API_URL}/api/logout`, { method: 'POST', ...fetchOptions });
 export const getCertifications = () => fetch(`${API_URL}/api/certifications`, fetchOptions).then(readJson);
+export const getExperiences = () => fetch(`${API_URL}/api/experiences`, fetchOptions).then(readJson);
 export const getAchievements = () => fetch(`${API_URL}/api/achievements`, fetchOptions).then(readJson);
 export const getTimeline = () => fetch(`${API_URL}/api/timeline`, fetchOptions).then(readJson);
 export const getMessages = () => adminFetch(`${API_URL}/api/messages`).then(readJson);
+export const getRecycleBin = () => adminFetch(`${API_URL}/api/recycle-bin`).then(readJson);
+export const getStats = () => adminFetch(`${API_URL}/api/stats`).then(readJson);
+// Counts a 'page_view' or 'cv_download'. A failure must never disturb the visitor.
+export const countVisit = (event) => fetch(`${API_URL}/api/stats`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ event }),
+  keepalive: true,
+  ...fetchOptions
+}).catch(() => {});
 export const sendMessage = (payload) => fetch(`${API_URL}/api/messages`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { login } from '../api';
+import Form from '../components/Form';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -45,12 +46,12 @@ export default function Login() {
         </div>
 
         {error && (
-          <div className="bg-red/15 text-red border border-red/40 p-3 rounded-lg mb-4 text-xs">
+          <div role="alert" className="bg-red/15 text-red border border-red/40 p-3 rounded-lg mb-4 text-xs">
             ✗ {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <Form onSubmit={handleSubmit} onInvalid={setError} className="flex flex-col gap-4">
           <div>
             <label htmlFor="login-email" className="block text-muted text-xs uppercase tracking-wider mb-1.5">
               Email
@@ -88,7 +89,7 @@ export default function Login() {
           >
             {loading ? 'authenticating...' : '$ ./login'}
           </button>
-        </form>
+        </Form>
       </div>
     </div>
   );

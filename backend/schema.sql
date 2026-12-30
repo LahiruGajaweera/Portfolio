@@ -67,11 +67,25 @@ CREATE TABLE certifications (
   title VARCHAR(255) NOT NULL,
   issuer VARCHAR(255) NOT NULL,
   date_earned DATE NULL,
+  expiry_date DATE NULL,
+  credential_id VARCHAR(255) NULL,
   credential_url VARCHAR(500) NULL,
+  skills JSON NULL,
   image_url VARCHAR(500) NULL,
   display_order INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_certs_order (display_order, date_earned)
+) ENGINE=InnoDB;
+
+-- One row for each stay at a company. positions holds the roles there, newest first:
+-- [{ title, employment_type, work_mode, location, start: "YYYY-MM", end: "YYYY-MM" or null, description, skills: [] }]
+CREATE TABLE experiences (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  company VARCHAR(255) NOT NULL,
+  company_url VARCHAR(500) NULL,
+  image_url VARCHAR(500) NULL,
+  positions JSON NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 CREATE TABLE achievements (
@@ -107,6 +121,23 @@ CREATE TABLE timeline_posts (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_timeline_date (event_date, id)
+) ENGINE=InnoDB;
+
+-- Visitor counts per day; no information about the visitors themselves
+CREATE TABLE daily_stats (
+  stat_date DATE NOT NULL,
+  event ENUM('page_view','cv_download') NOT NULL,
+  total INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (stat_date, event)
+) ENGINE=InnoDB;
+
+-- Deleted items; data holds the whole row so it can be put back
+CREATE TABLE recycle_bin (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  item_type VARCHAR(30) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  data JSON NOT NULL,
+  deleted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 -- SEED DATA

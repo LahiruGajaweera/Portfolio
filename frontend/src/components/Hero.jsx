@@ -1,6 +1,7 @@
+import { countVisit } from '../api';
 import { hasValidUrl, resolveMediaUrl } from '../utils/site';
 
-export default function Hero({ settings }) {
+export default function Hero({ settings, children }) {
   if (!settings) return null;
 
   const username = settings.owner_name?.toLowerCase().replace(/\s/g, '') || 'lahirugajaweera';
@@ -62,6 +63,7 @@ export default function Hero({ settings }) {
             {showCv && (
               <a
                 href={cvHref}
+                onClick={() => countVisit('cv_download')}
                 target="_blank"
                 rel="noreferrer"
                 className="px-5 py-2.5 rounded border border-border text-text font-semibold text-sm hover:border-accent hover:text-accent transition-colors whitespace-nowrap"
@@ -97,6 +99,8 @@ export default function Hero({ settings }) {
         </div>
 
       </div>
+
+      {children && <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 md:mt-16">{children}</div>}
     </header>
   );
 }

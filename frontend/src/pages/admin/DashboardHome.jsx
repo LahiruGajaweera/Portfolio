@@ -8,13 +8,16 @@ import {
   getCertifications,
   getAchievements,
   getTimeline,
-  getMessages
+  getMessages,
+  getStats
 } from '../../api';
+import { useConfirm } from '../../components/admin/ConfirmDialog';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL, formatDate, hasValidUrl, resolveMediaUrl } from '../../utils/site';
 import { getTimelineCategoryMeta } from '../../utils/timeline';
 
 export default function DashboardHome() {
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const [settings, setSettings] = useState(null);
   const [stats, setStats] = useState({
@@ -25,6 +28,7 @@ export default function DashboardHome() {
     timeline: 0,
     unreadMessages: 0
   });
+  const [visitors, setVisitors] = useState(null);
   const [projects, setProjects] = useState([]);
   const [recentTimeline, setRecentTimeline] = useState([]);
   const [uploading, setUploading] = useState(false);
@@ -32,7 +36,7 @@ export default function DashboardHome() {
 
   const loadData = async () => {
     try {
-      const [settingsData, projectsData, skillsData, certsData, achievementsData, timelineData, messagesData] =
+      const [settingsData, projectsData, skillsData, certsData, achievementsData, timelineData, messagesData, visitorData] =
         await Promise.all([
           getSettings(),
           getProjects(),
@@ -40,10 +44,12 @@ export default function DashboardHome() {
           getCertifications(),
           getAchievements(),
           getTimeline().catch(() => []),
-          getMessages().catch(() => [])
+          getMessages().catch(() => []),
+          getStats().catch(() => null)
         ]);
 
       setSettings(settingsData);
+      setVisitors(visitorData);
       setStats({
         projects: Array.isArray(projectsData) ? projectsData.length : 0,
         skills: Array.isArray(skillsData) ? skillsData.length : 0,
@@ -95,7 +101,12 @@ export default function DashboardHome() {
   };
 
   const handleRemoveAvatar = async () => {
-    if (!window.confirm('Remove your profile avatar?')) return;
+    const ok = await confirm({
+      title: 'Remove your profile photo?',
+      text: 'Your initials will be shown on the site instead.',
+      action: 'Remove'
+    });
+    if (!ok) return;
     setStatus({ type: '', text: '' });
     try {
       const res = await adminFetch(`${API_URL}/api/settings/avatar`, {
@@ -165,6 +176,11 @@ export default function DashboardHome() {
       route: '/admin/achievements',
       hint: 'Milestones & awards'
     }
+  ];
+
+  const visitorCards = [
+    { label: 'Page views', color: 'text-accent', counts: visitors?.page_view },
+    { label: 'CV downloads', color: 'text-green', counts: visitors?.cv_download }
   ];
 
   // Values from schema.sql that visitors should not see
@@ -356,6 +372,27 @@ export default function DashboardHome() {
               {settings.bio || settings.hero_subline || 'Add a bio or hero subline in Site Settings to introduce yourself.'}
             </p>
           </div>
+        </div>
+      </div>
+
+      {/* Visitor Stats */}
+      <div className="bg-card border border-border rounded-xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-4">
+          <h3 className="text-base font-bold text-text">Visitors</h3>
+          <p className="text-[11px] text-muted">Your own visits are not counted while you are logged in</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          {visitorCards.map(({ label, color, counts }) => (
+            <div key={label} className="bg-surface border border-border rounded-lg p-4">
+              <div className="text-xs text-muted uppercase tracking-wider mb-2">{label}</div>
+              <div className={`text-3xl font-bold ${color} mb-1`}>{counts ? counts.total.toLocaleString('en-US') : '—'}</div>
+              <div className="text-[11px] text-muted">
+                {counts
+                  ? `Today ${counts.today.toLocaleString('en-US')} · Last 7 days ${counts.week.toLocaleString('en-US')}`
+                  : 'Could not load the numbers'}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

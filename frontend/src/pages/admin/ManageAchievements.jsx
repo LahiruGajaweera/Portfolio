@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminFetch, getAchievements } from '../../api';
+import Form from '../../components/Form';
+import { useConfirm } from '../../components/admin/ConfirmDialog';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL, formatDate, hasValidUrl, toDateInput } from '../../utils/site';
 import { publishToTimeline } from '../../utils/timeline';
 
 export default function ManageAchievements() {
+  const confirm = useConfirm();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -128,14 +131,19 @@ export default function ManageAchievements() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this achievement?')) return;
+  const handleDelete = async ({ id, title: itemTitle }) => {
+    const ok = await confirm({
+      title: `Delete "${itemTitle}"?`,
+      text: 'This achievement will be removed from your site. You can restore it from the Recycle Bin.',
+      action: 'Delete'
+    });
+    if (!ok) return;
     setStatus({ type: '', text: '' });
-    const res = await adminFetch(`${API_URL}/api/achievements/${id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await adminFetch(`${API_URL}/api/achievements/${id}`, { method: 'DELETE' }).catch(() => null);
+    if (res?.ok) {
       if (editId === id) closeModal();
       await loadItems();
-      setStatus({ type: 'success', text: 'Achievement deleted.' });
+      setStatus({ type: 'success', text: 'Achievement moved to the Recycle Bin.' });
     } else {
       setStatus({ type: 'error', text: 'Failed to delete achievement.' });
     }
@@ -182,7 +190,7 @@ export default function ManageAchievements() {
         title={editId ? 'Edit Achievement' : 'Add Achievement'}
         subtitle="Enter achievement details below. Press Esc or ✕ to close."
       >
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <Form onSubmit={handleSubmit} onInvalid={(text) => setStatus({ type: 'error', text })} className="p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
@@ -265,7 +273,7 @@ export default function ManageAchievements() {
               {saving ? 'Saving...' : editId ? 'Update Achievement' : 'Save Achievement'}
             </button>
           </div>
-        </form>
+        </Form>
       </AdminModal>
 
       {/* Search Bar */}
@@ -335,7 +343,7 @@ export default function ManageAchievements() {
                         <button onClick={() => handleEdit(item)} className="text-accent hover:underline">
                           Edit
                         </button>
-                        <button onClick={() => handleDelete(item.id)} className="text-red hover:underline">
+                        <button onClick={() => handleDelete(item)} className="text-red hover:underline">
                           Delete
                         </button>
                       </div>

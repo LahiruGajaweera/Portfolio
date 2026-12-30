@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { adminFetch, getSettings, getTimeline } from '../../api';
+import Form from '../../components/Form';
+import { useConfirm } from '../../components/admin/ConfirmDialog';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL, formatDate, hasValidUrl, resolveMediaUrl, toDateInput } from '../../utils/site';
 import { TIMELINE_CATEGORY_LIST, getTimelineCategoryMeta } from '../../utils/timeline';
@@ -8,6 +10,7 @@ import { TIMELINE_CATEGORY_LIST, getTimelineCategoryMeta } from '../../utils/tim
 const todayDate = () => toDateInput(new Date());
 
 export default function ManageTimeline() {
+  const confirm = useConfirm();
   // Set by the "+ New Post" button on the Overview page
   const openedToCompose = Boolean(useLocation().state?.compose);
   const [settings, setSettings] = useState(null);
@@ -132,16 +135,21 @@ export default function ManageTimeline() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this timeline post?')) return;
+  const handleDelete = async ({ id, title: postTitle }) => {
+    const ok = await confirm({
+      title: `Delete "${postTitle}"?`,
+      text: 'This post will be removed from your timeline. You can restore it from the Recycle Bin.',
+      action: 'Delete'
+    });
+    if (!ok) return;
     setStatus({ type: '', text: '' });
     const res = await adminFetch(`${API_URL}/api/timeline/${id}`, {
       method: 'DELETE'
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       if (editId === id) resetComposer();
       await loadData();
-      setStatus({ type: 'success', text: 'Post deleted.' });
+      setStatus({ type: 'success', text: 'Post moved to the Recycle Bin.' });
     } else {
       setStatus({ type: 'error', text: 'Failed to delete post.' });
     }
@@ -173,8 +181,9 @@ export default function ManageTimeline() {
       <StatusBanner status={status} onDismiss={() => setStatus({ type: '', text: '' })} />
 
       {/* Simple FB-Style Post Composer */}
-      <form
+      <Form
         onSubmit={handleSubmit}
+        onInvalid={(text) => setStatus({ type: 'error', text })}
         className="bg-card border border-border rounded-xl p-5 shadow-lg space-y-4"
       >
         {editId && (
@@ -197,6 +206,7 @@ export default function ManageTimeline() {
           </div>
           <input
             required
+            aria-label="Title"
             autoFocus={openedToCompose}
             placeholder={`What's new, ${ownerName.split(' ')[0]}? (e.g., Learned Docker)`}
             value={title}
@@ -208,6 +218,7 @@ export default function ManageTimeline() {
         {/* Post Body */}
         <textarea
           required
+          aria-label="Post text"
           rows={3}
           placeholder="Write a short update or what you learned..."
           value={content}
@@ -324,7 +335,7 @@ export default function ManageTimeline() {
             </button>
           </div>
         </div>
-      </form>
+      </Form>
 
       {/* Simple Category Filter */}
       <div className="flex flex-wrap gap-2">
@@ -398,7 +409,7 @@ export default function ManageTimeline() {
                     <button onClick={() => handleEdit(post)} className="text-accent hover:underline">
                       Edit
                     </button>
-                    <button onClick={() => handleDelete(post.id)} className="text-red hover:underline">
+                    <button onClick={() => handleDelete(post)} className="text-red hover:underline">
                       Delete
                     </button>
                   </div>
