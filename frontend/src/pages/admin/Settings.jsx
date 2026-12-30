@@ -313,8 +313,8 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* Status & Submit: stays in view while scrolling the form */}
-        <div className="sticky bottom-0 z-10 bg-bg/95 backdrop-blur-sm border-t border-border py-3 flex flex-wrap items-center gap-4">
+        {/* Status & Submit: stays at the bottom edge while scrolling the form. The negative offsets cancel the page padding. */}
+        <div className="sticky bottom-0 md:-bottom-8 lg:-bottom-10 z-10 -mx-4 sm:-mx-6 md:-mx-8 lg:-mx-10 px-4 sm:px-6 md:px-8 lg:px-10 bg-bg border-y border-border py-3 flex flex-wrap items-center gap-4">
           <button
             type="submit"
             disabled={saving}
