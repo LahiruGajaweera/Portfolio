@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useConfirm } from './ConfirmDialog';
 import StatusBanner from './StatusBanner';
 
 export default function AdminModal({
@@ -8,8 +9,10 @@ export default function AdminModal({
   status,
   onClose,
   maxWidth = 'max-w-2xl',
+  changed = false, // for changes that are not typed, such as removing an image
   children
 }) {
+  const confirm = useConfirm();
   const hasChanges = useRef(false);
 
   useEffect(() => {
@@ -17,19 +20,28 @@ export default function AdminModal({
   }, [open]);
 
   // Used by Esc, ✕ and the backdrop. The form's own Cancel button closes without asking.
-  const requestClose = () => {
-    if (hasChanges.current && !window.confirm('Discard your unsaved changes?')) return;
+  const requestClose = async () => {
+    const isSafe =
+      !(hasChanges.current || changed) ||
+      (await confirm({
+        title: 'Discard your changes?',
+        text: 'What you changed in this form has not been saved.',
+        action: 'Discard'
+      }));
+    if (!isSafe) return;
     onClose();
   };
 
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') requestClose();
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); // or the same key press would also close the question it opens
+      requestClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, changed]);
 
   if (!open) return null;
 
@@ -37,7 +49,9 @@ export default function AdminModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault(); // keeps the focus in the dialog that may open
+        requestClose();
       }}
     >
       <div

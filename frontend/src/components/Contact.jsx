@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { sendMessage } from '../api';
 import { hasValidUrl } from '../utils/site';
+import Form from './Form';
 
 export default function Contact({ settings }) {
   const [name, setName] = useState('');
@@ -151,7 +152,7 @@ export default function Contact({ settings }) {
                 <span className="text-green">{username}@uwu</span>:<span className="text-accent">~</span>$ ./send-message --interactive
               </div>
 
-              <form onSubmit={handleSubmit} className="flex-1 flex flex-col justify-between gap-4">
+              <Form onSubmit={handleSubmit} onInvalid={(text) => setStatus({ type: 'error', text })} className="flex-1 flex flex-col justify-between gap-4">
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -226,7 +227,7 @@ export default function Contact({ settings }) {
                     {sending ? 'transmitting...' : './submit-message'}
                   </button>
                 </div>
-              </form>
+              </Form>
             </div>
           </div>
         </div>

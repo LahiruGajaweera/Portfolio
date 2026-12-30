@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminFetch, getSkills } from '../../api';
+import Form from '../../components/Form';
+import { useConfirm } from '../../components/admin/ConfirmDialog';
 import AdminModal from '../../components/admin/AdminModal';
 import StatusBanner from '../../components/admin/StatusBanner';
 import { API_URL } from '../../utils/site';
@@ -7,6 +9,7 @@ import { API_URL } from '../../utils/site';
 const PRESET_CATEGORIES = ['Languages', 'Frontend', 'Backend', 'Database', 'Tools', 'DevOps'];
 
 export default function ManageSkills() {
+  const confirm = useConfirm();
   const [skills, setSkills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -96,14 +99,19 @@ export default function ManageSkills() {
   };
 
   const handleDelete = async (id, skillName) => {
-    if (!window.confirm(`Remove "${skillName}"?`)) return;
+    const ok = await confirm({
+      title: `Remove "${skillName}"?`,
+      text: 'This skill will be removed from your site. You can restore it from the Recycle Bin.',
+      action: 'Remove'
+    });
+    if (!ok) return;
     setStatus({ type: '', text: '' });
     const res = await adminFetch(`${API_URL}/api/skills/${id}`, {
       method: 'DELETE'
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       await loadSkills();
-      setStatus({ type: 'success', text: `Removed "${skillName}".` });
+      setStatus({ type: 'success', text: `"${skillName}" moved to the Recycle Bin.` });
     } else {
       setStatus({ type: 'error', text: 'Failed to remove skill.' });
     }
@@ -169,7 +177,7 @@ export default function ManageSkills() {
         title={editId ? 'Edit Skill' : 'Add New Skill'}
         subtitle="Choose a category or type a new one. Press Esc or ✕ to close."
       >
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <Form onSubmit={handleSubmit} onInvalid={(text) => setStatus({ type: 'error', text })} className="p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-[11px] text-muted uppercase tracking-wider mb-1.5">
@@ -247,7 +255,7 @@ export default function ManageSkills() {
               {saving ? 'Saving...' : editId ? 'Update Skill' : 'Save Skill'}
             </button>
           </div>
-        </form>
+        </Form>
       </AdminModal>
 
       {/* Search Bar */}

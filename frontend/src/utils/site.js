@@ -59,3 +59,28 @@ export function toDateInput(value) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/**
+ * Groups skills by category, keeping their order: { Backend: [skill, ...] }.
+ */
+export function groupSkills(skills) {
+  return skills.reduce((groups, skill) => {
+    (groups[skill.category] ??= []).push(skill);
+    return groups;
+  }, {});
+}
+
+/**
+ * "React, Node.js" -> ['React', 'Node.js']
+ */
+export function splitTags(text) {
+  return text.split(',').map((tag) => tag.trim()).filter(Boolean);
+}
+
+/**
+ * Compares tag names loosely, so "Node.js" matches "NodeJS". Keeps + and # so C, C++ and C# differ.
+ */
+export function isSameTag(a, b) {
+  const simplify = (tag) => String(tag).toLowerCase().replace(/[^\p{L}\p{M}\p{N}+#]/gu, '');
+  return simplify(a) === simplify(b);
+}

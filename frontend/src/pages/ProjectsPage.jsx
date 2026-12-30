@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getProjects, getSettings } from '../api';
 import Footer from '../components/Footer';
-import { applySiteMeta, formatDate, hasValidUrl, resolveMediaUrl } from '../utils/site';
+import { applySiteMeta, formatDate, hasValidUrl, isSameTag, resolveMediaUrl } from '../utils/site';
 
 export default function ProjectsPage() {
   const [settings, setSettings] = useState(null);
@@ -10,7 +10,7 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [sortOrder, setSortOrder] = useState('newest');
-  const [selectedTag, setSelectedTag] = useState('All');
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const loadData = useCallback(() => {
     setLoading(true);
@@ -44,11 +44,16 @@ export default function ProjectsPage() {
     return ['All', ...Array.from(set)];
   }, [projects]);
 
+  // The filter lives in the address (?tag=React), so skills can link to it and it can be shared
+  const tagParam = searchParams.get('tag');
+  const selectedTag = (tagParam && allTags.find((tag) => isSameTag(tag, tagParam))) || 'All';
+  const setSelectedTag = (tag) => setSearchParams(tag === 'All' ? {} : { tag }, { replace: true });
+
   const sortedProjects = useMemo(() => {
     const filtered =
       selectedTag === 'All'
         ? projects
-        : projects.filter((p) => Array.isArray(p.tags) && p.tags.includes(selectedTag));
+        : projects.filter((p) => Array.isArray(p.tags) && p.tags.some((tag) => isSameTag(tag, selectedTag)));
 
     return [...filtered].sort((a, b) => {
       const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;

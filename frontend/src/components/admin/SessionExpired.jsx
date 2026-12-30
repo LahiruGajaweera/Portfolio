@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { login } from '../../api';
+import Form from '../Form';
 
 /**
  * Shown over the current admin page when the session ends, so unsaved form data is kept.
@@ -36,7 +37,8 @@ export default function SessionExpired({ onLoggedIn, onLeave }) {
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80"
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <form
+      <Form
+        onInvalid={setError}
         onSubmit={handleSubmit}
         role="dialog"
         aria-modal="true"
@@ -83,7 +85,7 @@ export default function SessionExpired({ onLoggedIn, onLeave }) {
             {loading ? 'Logging in...' : 'Log in'}
           </button>
         </div>
-      </form>
+      </Form>
     </div>
   );
 }

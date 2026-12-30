@@ -19,6 +19,7 @@
   html {
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
+    color-scheme: dark;
   }
 
   body {
@@ -29,5 +30,32 @@
 
   input[type="date"] {
     color-scheme: dark;
+  }
+}
+
+/* Sections fade in once while scrolling (components/Reveal.jsx) */
+.reveal {
+  transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+}
+
+.reveal-hidden {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+@media print {
+  .reveal-hidden {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-pulse {
+    animation: none;
   }
 }

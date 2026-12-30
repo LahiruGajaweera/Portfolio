@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getSettings, getSkills, getProjects, getTimeline, getCertifications, getAchievements } from '../api';
+import { getSettings, getSkills, getProjects, getTimeline, getExperiences, getCertifications, getAchievements } from '../api';
 import { applySiteMeta } from '../utils/site';
 
 import Navbar from '../components/Navbar';
 import Hero from '../components/Hero';
+import Terminal from '../components/Terminal';
+import Reveal from '../components/Reveal';
 import About, { hasAboutContent } from '../components/About';
+import Experience from '../components/Experience';
 import Skills from '../components/Skills';
 import Projects from '../components/Projects';
 import Timeline from '../components/Timeline';
@@ -19,6 +22,7 @@ export default function Public() {
     skills: [],
     projects: [],
     timeline: [],
+    experiences: [],
     certifications: [],
     achievements: []
   });
@@ -33,11 +37,12 @@ export default function Public() {
       getSkills(),
       getProjects(),
       getTimeline(),
+      getExperiences(),
       getCertifications(),
       getAchievements()
     ])
-      .then(([settings, skills, projects, timeline, certifications, achievements]) => {
-        setData({ settings, skills, projects, timeline, certifications, achievements });
+      .then(([settings, skills, projects, timeline, experiences, certifications, achievements]) => {
+        setData({ settings, skills, projects, timeline, experiences, certifications, achievements });
         applySiteMeta(settings);
         setLoading(false);
       })
@@ -86,6 +91,7 @@ export default function Public() {
         settings={data.settings}
         sections={{
           about: hasAboutContent(data.settings),
+          experience: data.experiences.length > 0,
           skills: data.skills.length > 0,
           projects: data.projects.length > 0,
           timeline: data.timeline.length > 0,
@@ -94,14 +100,33 @@ export default function Public() {
         }}
       />
       <main className="flex-1">
-        <Hero settings={data.settings} />
-        <About settings={data.settings} />
-        <Skills skills={data.skills} />
-        <Projects projects={data.projects} />
-        <Timeline posts={data.timeline} />
-        <Certifications certifications={data.certifications} />
-        <Achievements achievements={data.achievements} />
-        <Contact settings={data.settings} />
+        <Hero settings={data.settings}>
+          <Terminal data={data} />
+        </Hero>
+        <Reveal>
+          <About settings={data.settings} />
+        </Reveal>
+        <Reveal>
+          <Experience experiences={data.experiences} />
+        </Reveal>
+        <Reveal>
+          <Skills skills={data.skills} projects={data.projects} />
+        </Reveal>
+        <Reveal>
+          <Projects projects={data.projects} />
+        </Reveal>
+        <Reveal>
+          <Timeline posts={data.timeline} />
+        </Reveal>
+        <Reveal>
+          <Certifications certifications={data.certifications} />
+        </Reveal>
+        <Reveal>
+          <Achievements achievements={data.achievements} />
+        </Reveal>
+        <Reveal>
+          <Contact settings={data.settings} />
+        </Reveal>
       </main>
       <Footer settings={data.settings} />
     </div>

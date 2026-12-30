@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { adminFetch, getSettings } from '../../api';
+import Form from '../../components/Form';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -107,7 +108,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <Form onSubmit={handleSave} onInvalid={(text) => setStatus({ type: 'error', text })} className="space-y-6">
         {/* Site Metadata */}
         <div className="bg-card border border-border rounded-xl p-6 space-y-4">
           <h3 className="text-base font-bold text-green border-b border-border pb-3">
@@ -332,10 +333,11 @@ export default function Settings() {
             </div>
           )}
         </div>
-      </form>
+      </Form>
 
       {/* Account Security Form */}
-      <form
+      <Form
+        onInvalid={(text) => setAccountStatus({ type: 'error', text })}
         onSubmit={async (e) => {
           e.preventDefault();
           setAccountStatus({ type: '', text: '' });
@@ -447,7 +449,7 @@ export default function Settings() {
         >
           {savingAccount ? 'Updating...' : 'Update Account Credentials'}
         </button>
-      </form>
+      </Form>
     </div>
   );
 }
