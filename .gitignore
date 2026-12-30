@@ -4,3 +4,5 @@ dist/
 backend/public/uploads/*
 !backend/public/uploads/.gitkeep
 *.log
+*.pem
+*.sql.dump

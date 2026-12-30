@@ -339,25 +339,27 @@ export default function DashboardHome() {
               <span>{settings.role_title}</span>
             </p>
 
-            {/* Metadata Pills */}
-            <div className="flex flex-wrap gap-2 mt-4">
+            {/* Details, one on each line */}
+            <div className="flex flex-col gap-2 mt-4 text-sm text-muted">
               {getCurrentEducations(educations).map((item) => (
-                <span
-                  key={item.id}
-                  className="text-xs bg-surface border border-border px-3 py-1 rounded-full text-muted max-w-full truncate"
-                >
-                  🎓 {[getStudyName(item), item.school].filter(Boolean).join(' · ')}
-                </span>
+                <div key={item.id} className="flex gap-2">
+                  <span className="w-5 shrink-0 text-center">🎓</span>
+                  <span className="min-w-0 break-words">
+                    {[getStudyName(item), item.school].filter(Boolean).join(' · ')}
+                  </span>
+                </div>
               ))}
               {settings.location && (
-                <span className="text-xs bg-surface border border-border px-3 py-1 rounded-full text-muted max-w-full truncate">
-                  📍 {settings.location}
-                </span>
+                <div className="flex gap-2">
+                  <span className="w-5 shrink-0 text-center">📍</span>
+                  <span className="min-w-0 break-words">{settings.location}</span>
+                </div>
               )}
               {settings.email && (
-                <span className="text-xs bg-surface border border-border px-3 py-1 rounded-full text-muted max-w-full truncate">
-                  ✉ {settings.email}
-                </span>
+                <div className="flex gap-2">
+                  <span className="w-5 shrink-0 text-center">✉</span>
+                  <span className="min-w-0 break-words">{settings.email}</span>
+                </div>
               )}
             </div>
 

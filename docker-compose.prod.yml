@@ -1,4 +1,4 @@
-# Runs the whole portfolio on one server, with https.
+# Runs the whole portfolio on one AWS server. CloudFront in front of it gives the https address.
 # Needs a .env file next to it (see .env.example), then:
 #   docker compose -f docker-compose.prod.yml up -d --build
 name: portfolio
@@ -31,23 +31,11 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
     volumes:
       - uploads:/app/backend/public/uploads
+    ports:
+      - "80:8000"
     depends_on:
       - db
-
-  # Gets the https certificate for SITE_ADDRESS and renews it
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    command: caddy reverse-proxy --from ${SITE_ADDRESS:?Set SITE_ADDRESS in .env} --to app:8000
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - caddy_data:/data
-    depends_on:
-      - app
 
 volumes:
   mysql_data:
   uploads:
-  caddy_data:

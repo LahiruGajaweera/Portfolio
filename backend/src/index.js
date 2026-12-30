@@ -67,6 +67,13 @@ const app = express();
 // The number of proxies in front of the server. Needed for the real client IP and for secure cookies.
 app.set('trust proxy', Number(process.env.TRUST_PROXY || (IS_PRODUCTION ? 1 : 0)));
 
+// CloudFront tells in its own header whether the visitor uses https
+app.use((req, _res, next) => {
+  const protocol = req.get('CloudFront-Forwarded-Proto');
+  if (protocol) req.headers['x-forwarded-proto'] = protocol;
+  next();
+});
+
 // Online, the site and the API share one address, so other sites need no access
 if (!IS_PRODUCTION) app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
 app.use(express.json());
